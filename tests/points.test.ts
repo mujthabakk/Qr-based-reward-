@@ -234,6 +234,23 @@ describe("reward balance", () => {
     expect(await ledgerAgrees(f.c.id, f.m)).toBe(true);
   });
 
+  it("lets the shop answer its own funded requests in demo mode, but not another shop's or one being sent", async () => {
+    const f = await funded(); const other = await shop(); await topUp(f.m, 100);
+    const r = await requestUpi(f.c.id, f.m, 1000, ID);
+    const answer = (s: typeof other | typeof f, m: string, result: "PAID" | "REJECTED") => settleUpi({ userId: s.staff.id, merchantId: m, demo: true }, r.id, result, "Demo");
+    await expect(answer(other, other.merchant.id, "PAID")).rejects.toMatchObject({ code: "already_settled" });
+    await db.redemption.update({ where: { id: r.id }, data: { payoutStatus: "sending" } });
+    await expect(answer(f, f.m, "REJECTED")).rejects.toMatchObject({ code: "already_settled" });
+    await db.redemption.update({ where: { id: r.id }, data: { payoutStatus: null } });
+    await answer(f, f.m, "REJECTED");
+    expect(await balance(f.m)).toBe(10_000);
+    expect((await walletOf(f.c.id, f.m)).balance).toBe(1500);
+    const again = await requestUpi(f.c.id, f.m, 1000, ID);
+    await settleUpi({ userId: f.staff.id, merchantId: f.m, demo: true }, again.id, "PAID", "Demo");
+    expect(await balance(f.m)).toBe(0);
+    expect((await walletOf(f.c.id, f.m)).balance).toBe(500);
+  });
+
   it("pays an older request from the balance once, and not for another shop", async () => {
     const f = await funded(); const other = await shop();
     const r = await requestUpi(f.c.id, f.m, 1000, ID);

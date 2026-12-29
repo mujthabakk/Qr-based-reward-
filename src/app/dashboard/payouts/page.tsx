@@ -3,6 +3,7 @@ import { ActionButton } from "@/components/forms";
 import { PayoutCard } from "@/components/payout-card";
 import { Badge, Empty, Notice, PageHead, Section, Table } from "@/components/ui";
 import { db } from "@/lib/db";
+import { isDemoOtp } from "@/lib/env";
 import { fmtDateTime, fmtNum, fmtRupees } from "@/lib/format";
 import { pageOwner } from "@/lib/session";
 
@@ -10,6 +11,7 @@ const SHOWN = 20;
 
 export default async function Payouts() {
   const { merchantId, merchant } = await pageOwner();
+  const demo = isDemoOtp();
   const include = { merchant: true, wallet: { include: { customer: true } } } as const;
   const mine = { merchantId, status: "REQUESTED", fromBalance: false } as const;
   const [waiting, total, rest] = await Promise.all([
@@ -33,10 +35,16 @@ export default async function Payouts() {
         {total > waiting.length && <p className="mt-4 text-sm text-muted">Showing the oldest {waiting.length}. The rest appear as you finish these.</p>}
       </Section>
       {rest.length > 0 && (
-        <Section title="Other requests">
-          <Table head={["Asked on", "Customer", "UPI ID", { label: "Points", right: true }, { label: "Value", right: true }, "Paid from", "Status", "Reference or reason"]}>
+        <Section title="Other requests" note={demo ? "Demo mode: you can approve or reject here. Approving only marks the request as paid. No money is sent." : undefined}>
+          <Table head={["Asked on", "Customer", "UPI ID", { label: "Points", right: true }, { label: "Value", right: true }, "Paid from", "Status", "Reference or reason", ...(demo ? [""] : [])]}>
             {rest.map((r) => (
-              <tr key={r.id}><td className="whitespace-nowrap">{fmtDateTime(r.createdAt)}</td><td>{r.wallet.customer.name ?? r.wallet.customer.phone}</td><td>{r.upiId}</td><td className="text-right tabular-nums">{fmtNum(r.points)}</td><td className="text-right tabular-nums">{fmtRupees(r.valuePaise)}</td><td>{r.fromBalance ? "Balance" : "Your UPI"}</td><td>{r.status === "COMPLETED" ? <Badge tone="ok">Paid</Badge> : r.status === "REJECTED" ? <Badge tone="bad">Refused</Badge> : <Badge tone="info">ScanKitti is sending</Badge>}</td><td>{r.note}</td></tr>
+              <tr key={r.id}><td className="whitespace-nowrap">{fmtDateTime(r.createdAt)}</td><td>{r.wallet.customer.name ?? r.wallet.customer.phone}</td><td>{r.upiId}</td><td className="text-right tabular-nums">{fmtNum(r.points)}</td><td className="text-right tabular-nums">{fmtRupees(r.valuePaise)}</td><td>{r.fromBalance ? "Balance" : "Your UPI"}</td><td>{r.status === "COMPLETED" ? <Badge tone="ok">Paid</Badge> : r.status === "REJECTED" ? <Badge tone="bad">Refused</Badge> : <Badge tone="info">ScanKitti is sending</Badge>}</td><td>{r.note}</td>
+                {demo && <td>{r.status === "REQUESTED" && !r.payoutStatus && (
+                  <span className="flex flex-wrap gap-2">
+                    <ActionButton action={`/api/payouts/${r.id}`} method="PATCH" body={{ action: "paid", reference: "Demo" }} className="btn btn-primary btn-sm" confirm="Mark as paid?">Approve</ActionButton>
+                    <ActionButton action={`/api/payouts/${r.id}`} method="PATCH" body={{ action: "reject", reason: "Rejected by the shop" }} confirm="Return the points?">Reject</ActionButton>
+                  </span>
+                )}</td>}</tr>
             ))}
           </Table>
         </Section>

@@ -168,11 +168,12 @@ export async function requestUpi(customerId: string, merchantId: string, points:
  * Marks a UPI request paid, or refuses it and gives the points back. Only the first answer counts.
  * A request that RazorpayX is already paying cannot also be answered by hand.
  * The shop answers requests it pays itself; a super admin (no merchantId) answers those paid from a shop's balance.
+ * `demo` lets the shop answer both, so a presentation needs only one login. No money moves here.
  */
-export async function settleUpi(by: { userId: string; merchantId?: string; viaRazorpayX?: boolean }, id: string, result: "PAID" | "REJECTED", note: string | null) {
+export async function settleUpi(by: { userId: string; merchantId?: string; viaRazorpayX?: boolean; demo?: boolean }, id: string, result: "PAID" | "REJECTED", note: string | null) {
   return db.$transaction(async (tx) => {
     const { count } = await tx.redemption.updateMany({
-      where: { id, kind: "UPI", status: "REQUESTED", ...(by.merchantId ? { merchantId: by.merchantId, fromBalance: false } : { fromBalance: true, payoutStatus: by.viaRazorpayX ? { not: null } : null }) },
+      where: { id, kind: "UPI", status: "REQUESTED", ...(by.merchantId ? { merchantId: by.merchantId, ...(by.demo ? { payoutStatus: null } : { fromBalance: false }) } : { fromBalance: true, payoutStatus: by.viaRazorpayX ? { not: null } : null }) },
       data: { status: result === "PAID" ? "COMPLETED" : "REJECTED", completedAt: new Date(), staffId: by.userId, note },
     });
     if (!count) throw new AppError("already_settled", "This request has already been answered. Refresh the page.", 409);
