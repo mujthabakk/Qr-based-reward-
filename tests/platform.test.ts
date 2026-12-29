@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { pgConfig } from "@/lib/pg-config";
 import { requestOtp, verifyOtp } from "@/lib/otp";
@@ -9,7 +9,8 @@ import { limit } from "@/lib/rate-limit";
 import { checkoutSignatureOk, markPaid, webhookSignatureOk } from "@/lib/razorpay";
 import { exportRows, overview, series, toCsv } from "@/lib/reports";
 import { stickerPdf } from "@/lib/stickers";
-import { claimQr } from "@/lib/points";
+import { claimQr, requestUpi, settleUpi } from "@/lib/points";
+import { sendPayout, syncPayout } from "@/lib/razorpayx";
 import { addDays, istDate, istMonthStart } from "@/lib/time";
 import { customer, device, outcomes, shop } from "./helpers";
 
@@ -152,5 +153,90 @@ describe("sticker PDF", () => {
   it.each(["s", "m", "l", "xl"] as const)("makes a %s sheet", async (size) => {
     const pdf = await stickerPdf({ size, merchant: "അമ്മ Bakery", product: "കോഴിക്കോടൻ ഹൽവ", codes: Array.from({ length: 100 }, (_, i) => ({ nonce: "AAAAAAAAAAAAAAAA", serial: i + 1 })) });
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+  });
+});
+
+describe("RazorpayX payouts", () => {
+  /** A stand-in for RazorpayX that keeps idempotency keys the way its documentation describes. */
+  function fakeX() {
+    const byKey = new Map<string, Record<string, unknown>>();
+    const x = { next: "processing", byKey, down: false as false | "before" | "after", refuse: false, bodies: [] as string[] };
+    const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status });
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const path = new URL(url).pathname.replace("/v1/", "");
+      const body = init.body ? JSON.parse(init.body as string) : null;
+      if (path === "contacts") return json({ id: "cont_1" });
+      if (path === "fund_accounts") return json({ id: "fa_1" });
+      if (path === "payouts" && body) {
+        if (x.down === "before") throw new Error("timeout");
+        if (x.refuse) return json({ error: { description: "Invalid VPA" } }, 400);
+        const key = (init.headers as Record<string, string>)["X-Payout-Idempotency"];
+        x.bodies.push(init.body as string);
+        if (!byKey.has(key)) byKey.set(key, { id: `pout_${key}`, status: x.next, amount: body.amount, utr: null, reference_id: body.reference_id, notes: body.notes });
+        if (x.down === "after") throw new Error("timeout");
+        return json(byKey.get(key));
+      }
+      if (path === "payouts") return json({ items: [...byKey.values()].filter((p) => p.reference_id === new URL(url).searchParams.get("reference_id")) });
+      return json([...byKey.values()].find((p) => p.id === path.split("/")[1]));
+    });
+    return x;
+  }
+  async function request() {
+    const s = await shop(); const c = await customer();
+    for (let i = 0; i < 2; i++) await claimQr((await s.sticker()).token, c.id, device());
+    const order = `order_${randomUUID()}`;
+    await db.payment.create({ data: { merchantId: s.merchant.id, amountPaise: 10_000, razorpayOrderId: order } });
+    await markPaid(order, order + "p");
+    const { id } = await requestUpi(c.id, s.merchant.id, 1000, "asha@okaxis");
+    return { id, admin: s.staff.id, read: () => db.redemption.findUniqueOrThrow({ where: { id } }) };
+  }
+  const later = (id: string) => db.redemption.update({ where: { id }, data: { payoutSentAt: new Date(Date.now() - 120_000) } });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends once however often it is pressed, and finishes when the bank confirms", async () => {
+    const x = fakeX(); const r = await request();
+    await outcomes(Array.from({ length: 6 }, () => sendPayout(r.id, r.admin)));
+    expect(x.byKey.size).toBe(1);
+    expect(await r.read()).toMatchObject({ status: "REQUESTED", payoutStatus: "processing", payoutAttempt: 1 });
+    await expect(settleUpi({ userId: r.admin }, r.id, "PAID", null)).rejects.toMatchObject({ code: "already_settled" });
+    const p = [...x.byKey.values()][0]; Object.assign(p, { status: "processed", utr: "UTR1" });
+    await Promise.all([syncPayout(p.id as string), syncPayout(p.id as string)]);
+    expect(await r.read()).toMatchObject({ status: "COMPLETED", note: "UTR1" });
+    await expect(sendPayout(r.id, r.admin)).rejects.toMatchObject({ code: "already_settled" });
+  });
+
+  it("does not pay twice when Razorpay pays but the answer is lost", async () => {
+    const x = fakeX(); const r = await request();
+    x.down = "after"; await expect(sendPayout(r.id, r.admin)).rejects.toMatchObject({ code: "payout_unknown" });
+    x.down = false; await expect(sendPayout(r.id, r.admin)).rejects.toMatchObject({ code: "payout_busy" });
+    await later(r.id); await sendPayout(r.id, r.admin);
+    expect(x.byKey.size).toBe(1); expect(new Set(x.bodies).size).toBe(1);
+    expect((await r.read()).payoutStatus).toBe("processing");
+  });
+
+  it("finds the earlier payment when a repeat is refused", async () => {
+    const x = fakeX(); const r = await request();
+    x.down = "after"; await outcomes([sendPayout(r.id, r.admin)]);
+    x.down = false; x.refuse = true; await later(r.id); await sendPayout(r.id, r.admin);
+    expect(await r.read()).toMatchObject({ payoutStatus: "processing", payoutAttempt: 1 });
+  });
+
+  it("returns refused and failed payouts to the queue, and ignores news of old attempts", async () => {
+    const x = fakeX(); const r = await request();
+    x.refuse = true; await expect(sendPayout(r.id, r.admin)).rejects.toMatchObject({ code: "payout_refused" });
+    expect(await r.read()).toMatchObject({ status: "REQUESTED", payoutStatus: null, payoutError: "Invalid VPA" });
+    x.refuse = false; await sendPayout(r.id, r.admin);
+    const old = [...x.byKey.values()][0]; Object.assign(old, { status: "reversed", status_details: { description: "Bank down" } });
+    await syncPayout(old.id as string);
+    expect(await r.read()).toMatchObject({ status: "REQUESTED", payoutStatus: null, payoutError: "Bank down" });
+    await sendPayout(r.id, r.admin); await syncPayout(old.id as string);
+    expect(await r.read()).toMatchObject({ payoutStatus: "processing", payoutAttempt: 3 });
+  });
+
+  it("puts a request back when the bank returns the money after success", async () => {
+    const x = fakeX(); x.next = "processed"; const r = await request();
+    await sendPayout(r.id, r.admin); expect((await r.read()).status).toBe("COMPLETED");
+    const p = [...x.byKey.values()][0]; p.status = "reversed"; await syncPayout(p.id as string);
+    expect(await r.read()).toMatchObject({ status: "REQUESTED", payoutStatus: null, completedAt: null });
   });
 });

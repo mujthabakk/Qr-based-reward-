@@ -70,7 +70,7 @@ export default async function WalletPage({ params }: { params: Promise<{ merchan
               <li key={r.id} className="py-3">
                 <p className="flex flex-wrap items-baseline justify-between gap-x-4"><span className="text-lg font-bold">{fmtRupees(r.valuePaise)}</span><span className="min-w-0 break-all text-muted">{r.upiId}</span></p>
                 <p className={r.status === "COMPLETED" ? "font-semibold text-ok" : r.status === "REJECTED" ? "text-bad" : "text-muted"}>
-                  {r.status === "COMPLETED" ? t("upi_paid", { date: fmtDate(r.completedAt!) }) : r.status === "REJECTED" ? t("upi_rejected", { n: fmtNum(r.points) }) : t("upi_wait")}
+                  {r.status === "COMPLETED" ? t("upi_paid", { date: fmtDate(r.completedAt!) }) : r.status === "REJECTED" ? t("upi_rejected", { n: fmtNum(r.points) }) : t(r.payoutStatus ? "upi_sending" : "upi_wait")}
                 </p>
                 {r.note && <p className="break-words text-sm text-muted">{r.status === "COMPLETED" ? t("upi_ref", { ref: r.note }) : r.note}</p>}
               </li>

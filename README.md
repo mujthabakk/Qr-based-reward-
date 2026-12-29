@@ -1,6 +1,6 @@
 # ScanKitti
 
-**Scan ചെയ്യൂ, Points നേടൂ.** QR sticker rewards for shops. A merchant puts one sticker on each product. The customer scans it with the phone camera, logs in with an OTP and gets points, then spends them at the counter with a one-time code, or asks from home for the money by UPI. A shop can pay UPI requests itself, or add money to a reward balance (after a super admin approves its KYC) and let the super admin send them from the Payouts page. No UPI transfer is automatic: a person sends each one and marks it paid. Holding shops' money may need a licence or a licensed partner such as RazorpayX, so check before going live.
+**Scan ചെയ്യൂ, Points നേടൂ.** QR sticker rewards for shops. A merchant puts one sticker on each product. The customer scans it with the phone camera, logs in with an OTP and gets points, then spends them at the counter with a one-time code, or asks from home for the money by UPI. A shop can pay UPI requests itself, or add money to a reward balance (after a super admin approves its KYC) and let the super admin send them from the Payouts page. With RazorpayX set up, the super admin accepts a request and the money is sent; without it, a person sends each one and marks it paid. Holding shops' money may need a licence or a licensed partner such as RazorpayX, so check before going live.
 
 Next.js 16, React 19, Tailwind CSS 4, PostgreSQL, Prisma 7. The customer pages, landing page and counter screen are in Malayalam and English. The rest of the merchant dashboard and the admin panel are in English.
 
@@ -120,6 +120,7 @@ After this, every `git push` updates the site. If the push contains a new databa
 | --- | --- |
 | WhatsApp Cloud API | Needed for customer login. Set `OTP_PROVIDER="whatsapp"` and the token and phone number ID. Get these templates approved: an **authentication** template with a copy-code button (`scankitti_otp`); `scankitti_points` with three values: points, shop, balance; `scankitti_birthday` with two values: shop, points. To use an SMS company instead, see the TODO in `src/lib/otp.ts`. |
 | Razorpay | Set the key ID and secret. Add a webhook to `https://YOUR-ADDRESS/api/webhooks/razorpay` for `payment.captured`, `order.paid` and `payment.failed`, and set its secret. |
+| RazorpayX (payouts) | Without it, the super admin sends each UPI payout by hand. Set `RAZORPAYX_ACCOUNT_NUMBER` to the customer identifier (RazorpayX dashboard, My Account & Settings, Banking) and the Payouts page gets an **Accept and send** button. It uses the same key ID and secret as Razorpay. In RazorpayX, add a webhook to the same address and with the same secret for `payout.processed`, `payout.updated`, `payout.failed`, `payout.reversed` and `payout.queued`. In live mode Razorpay accepts payouts only from IP addresses you have allowlisted, and Vercel's free plan has no fixed address, so you need a host or proxy that has one. |
 | Resend (email) | Needed for password reset, welcome mail and receipts. |
 
 Until a key is set, that feature is off. Skipped and failed messages are listed under Admin, Logs.
