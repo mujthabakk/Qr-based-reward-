@@ -3,6 +3,7 @@ import path from "node:path";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import { qrUrl } from "./crypto";
+import type { Lang } from "./i18n";
 
 /** Sticker sizes in millimetres, with how many fit on an A4 sheet. */
 export const SIZES = {
@@ -17,6 +18,9 @@ const mm = (v: number) => (v * 72) / 25.4;
 const FONT_DIR = path.join(process.cwd(), "assets/fonts");
 const NAVY = "#071A3D";
 const MALAYALAM = /[\u0D00-\u0D7F\u200C\u200D]/;
+
+/** The line under the QR. Shop and product names print as the shop typed them. */
+const CALL = { en: "Scan and earn points", ml: "Scan ചെയ്യൂ, Points നേടൂ" };
 
 type Doc = PDFKit.PDFDocument;
 
@@ -68,7 +72,7 @@ function drawQr(doc: Doc, url: string, x: number, y: number, side: number) {
   doc.fill("#000000");
 }
 
-export function stickerPdf(input: { size: SizeKey; merchant: string; product: string; codes: { nonce: string; serial: number }[] }): Promise<Buffer> {
+export function stickerPdf(input: { size: SizeKey; lang: Lang; merchant: string; product: string; codes: { nonce: string; serial: number }[] }): Promise<Buffer> {
   const S = SIZES[input.size];
   const doc = new PDFDocument({ size: "A4", margin: 0, autoFirstPage: false, info: { Title: `${input.product} QR stickers`, Creator: "ScanKitti" } });
   doc.registerFont("la", path.join(FONT_DIR, "anek-malayalam-latin-700.ttf"));
@@ -109,7 +113,7 @@ export function stickerPdf(input: { size: SizeKey; merchant: string; product: st
     line(doc, input.merchant, cx, mm(y + S.h * 0.105), inner, 8.5 * k);
     const below = qrTop + side;
     const room = S.h - below;
-    line(doc, "Scan ചെയ്യൂ, Points നേടൂ", cx, mm(y + below + room * 0.5), inner, 7.5 * k);
+    line(doc, CALL[input.lang], cx, mm(y + below + room * 0.5), inner, 7.5 * k);
     line(doc, `${input.product}  #${code.serial}`, cx, mm(y + below + room * 0.78), inner, 5 * k);
   });
   doc.end();

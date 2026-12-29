@@ -3,7 +3,7 @@ import type { Lang } from "./i18n";
 const en = {
   nav: ["How it works", "Pricing", "Questions"], login: "Shop log in", wallet: "My points",
   lead: "Put a QR sticker on every product. Your customers scan it, collect points and come back to spend them.",
-  start: "Start free trial", see: "Request a demo", got: "100 points കിട്ടി!", slip: "Banana Chips 250g", slipNote: "An example sticker",
+  start: "Start free trial", see: "Request a demo", got: "You got 100 points!", slip: "Banana Chips 250g", slipNote: "An example sticker",
   howTitle: "Three steps, no app",
   how: [
     ["Stick", "Add your product, choose its points and print the QR stickers on A4 paper. Every unit gets its own code."],

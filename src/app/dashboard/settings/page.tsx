@@ -12,10 +12,11 @@ export default async function Settings() {
         <ApiForm action="/api/settings" method="PATCH" submit="Save settings" className="grid gap-4 sm:grid-cols-2">
           <Field label="This many points"><input className="input" name="conversionPoints" inputMode="numeric" required defaultValue={m.conversionPoints} /></Field>
           <Field label="are worth this many rupees" help="A change applies to points customers already hold"><input className="input" name="conversionRupees" inputMode="decimal" required defaultValue={m.conversionPaise / 100} /></Field>
-          <Field label="Minimum points to redeem"><input className="input" name="minRedeemPoints" inputMode="numeric" required defaultValue={m.minRedeemPoints} /></Field>
+          <Field label="Minimum points to redeem" help="A product can have its own minimum, set on the Products page"><input className="input" name="minRedeemPoints" inputMode="numeric" required defaultValue={m.minRedeemPoints} /></Field>
           <Field label="Points expire after (days)" help="Leave empty for never. Applies to points earned from now on"><input className="input" name="pointsExpiryDays" inputMode="numeric" defaultValue={m.pointsExpiryDays ?? ""} /></Field>
           <Field label="Business name" help="Printed on stickers"><input className="input" name="name" required maxLength={80} defaultValue={m.name} /></Field>
           <Field label="City"><input className="input" name="city" required maxLength={60} defaultValue={m.city} /></Field>
+          <Field label="QR sticker language" help="Used the next time you download stickers. Stickers already printed keep working"><select className="input" name="stickerLang" defaultValue={m.stickerLang}><option value="en">English</option><option value="ml">മലയാളം (Malayalam)</option></select></Field>
         </ApiForm>
       </Section>
     </>

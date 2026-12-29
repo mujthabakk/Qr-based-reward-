@@ -150,8 +150,8 @@ describe("reports", () => {
 });
 
 describe("sticker PDF", () => {
-  it.each(["s", "m", "l", "xl"] as const)("makes a %s sheet", async (size) => {
-    const pdf = await stickerPdf({ size, merchant: "അമ്മ Bakery", product: "കോഴിക്കോടൻ ഹൽവ", codes: Array.from({ length: 100 }, (_, i) => ({ nonce: "AAAAAAAAAAAAAAAA", serial: i + 1 })) });
+  it.each((["s", "m", "l", "xl"] as const).flatMap((s) => [[s, "en"], [s, "ml"]] as const))("makes a %s sheet in %s", async (size, lang) => {
+    const pdf = await stickerPdf({ size, lang, merchant: "അമ്മ Bakery", product: "കോഴിക്കോടൻ ഹൽവ", codes: Array.from({ length: 100 }, (_, i) => ({ nonce: "AAAAAAAAAAAAAAAA", serial: i + 1 })) });
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   });
 });

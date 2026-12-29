@@ -1,11 +1,11 @@
 import "server-only";
-import type { Campaign, Redemption, RedemptionKind } from "@/generated/prisma/client";
+import type { Campaign, Merchant, Redemption, RedemptionKind } from "@/generated/prisma/client";
 import { addToBalance, setAside } from "./balance";
 import { REDEMPTION_CODE_MINUTES } from "./constants";
 import { newRedemptionCode, verifyQr } from "./crypto";
 import { db, type Tx } from "./db";
 import { AppError } from "./errors";
-import { pointsToPaise } from "./format";
+import { paiseToPoints, pointsToPaise } from "./format";
 import type { Device } from "./request";
 import { addDays, istParts } from "./time";
 
@@ -100,6 +100,18 @@ export async function claimQr(token: string, customerId: string, device: Device)
   return { merchantId: qr.merchantId, merchantName: qr.merchant.name, base, bonuses, total, balance: wallet.balance, valuePaise: pointsToPaise(wallet.balance, qr.merchant) };
 }
 
+/**
+ * The fewest points this customer can redeem. A product's own minimum replaces the shop's for customers who scanned it;
+ * with several products the highest applies, because all points share one wallet. Removed products no longer count.
+ */
+export async function minRedeemPoints(tx: Tx, customerId: string, m: Pick<Merchant, "id" | "minRedeemPoints" | "conversionPoints" | "conversionPaise">) {
+  const scanned = await tx.product.findMany({
+    where: { merchantId: m.id, archivedAt: null, qrCodes: { some: { customerId } } }, select: { minRedeemPaise: true },
+  });
+  if (!scanned.length) return m.minRedeemPoints;
+  return Math.max(...scanned.map((p) => (p.minRedeemPaise === null ? m.minRedeemPoints : paiseToPoints(p.minRedeemPaise, m))));
+}
+
 /** Locks the wallet, checks the points can be spent, and drops any counter code still open on it. */
 async function openRedemption(tx: Tx, customerId: string, merchantId: string, points: number) {
   const found = await tx.wallet.findUnique({ where: { customerId_merchantId: { customerId, merchantId } }, include: { merchant: true } });
@@ -109,7 +121,8 @@ async function openRedemption(tx: Tx, customerId: string, merchantId: string, po
   await lockWallet(tx, found.id);
   await expireLocked(tx, found.id);
   const { balance } = await tx.wallet.findUniqueOrThrow({ where: { id: found.id } });
-  if (points < m.minRedeemPoints) throw new AppError("below_minimum", `Redeem at least ${m.minRedeemPoints} points.`);
+  const min = await minRedeemPoints(tx, customerId, m);
+  if (points < min) throw new AppError("below_minimum", `Redeem at least ${min} points.`);
   if (points > balance) throw new AppError("not_enough_points", "You do not have that many points.");
   const valuePaise = pointsToPaise(points, m);
   if (valuePaise < 1) throw new AppError("below_minimum", "Those points are not worth anything yet.");

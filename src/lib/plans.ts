@@ -20,11 +20,11 @@ export async function usage(merchantId: string, client: Tx = db) {
 export async function assertWithinPlan(tx: Tx, merchantId: string, add: { products?: number; qr?: number }) {
   await tx.$queryRaw`SELECT 1 FROM "Merchant" WHERE "id" = ${merchantId} FOR UPDATE`;
   const m = await tx.merchant.findUniqueOrThrow({ where: { id: merchantId } });
-  if (m.planEndsAt <= new Date()) throw new AppError("plan_expired", "Your plan has ended. Renew it on the Billing page to continue.", 402);
+  if (m.planEndsAt <= new Date()) throw new AppError("plan_expired", "Your plan has ended. Contact ScanKitti to renew it.", 402);
   const plan = await tx.plan.findUniqueOrThrow({ where: { tier: m.planTier } });
   const u = await usage(merchantId, tx);
   const over = (what: string, max: number) =>
-    new AppError("plan_limit", `Your ${plan.name} plan allows ${max.toLocaleString("en-IN")} ${what}. Upgrade on the Billing page.`, 402);
+    new AppError("plan_limit", `Your ${plan.name} plan allows ${max.toLocaleString("en-IN")} ${what}. Contact ScanKitti to upgrade.`, 402);
   if (add.products && plan.maxProducts !== null && u.products + add.products > plan.maxProducts) throw over("products", plan.maxProducts);
   if (add.qr) {
     if (plan.maxQrPerMonth !== null && u.qrThisMonth + add.qr > plan.maxQrPerMonth) throw over("QR codes per month", plan.maxQrPerMonth);

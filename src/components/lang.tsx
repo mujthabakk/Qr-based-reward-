@@ -5,7 +5,7 @@ import { LANG_COOKIE } from "@/lib/constants";
 import { translate, translateError, type Key, type Lang, type Vars } from "@/lib/i18n";
 import { ApiError } from "@/lib/client";
 
-const LangContext = createContext<Lang>("ml");
+const LangContext = createContext<Lang>("en");
 
 export function LangProvider({ lang, children }: { lang: Lang; children: React.ReactNode }) {
   return <LangContext.Provider value={lang}>{children}</LangContext.Provider>;

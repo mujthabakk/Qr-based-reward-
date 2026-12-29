@@ -15,11 +15,12 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const owner = user.role === "OWNER";
   const alerts = owner ? await db.fraudAlert.count({ where: { merchantId: m.id, resolvedAt: null } }) : 0;
   const upi = owner ? await db.redemption.count({ where: { merchantId: m.id, status: "REQUESTED", fromBalance: false } }) : 0;
+  // The billing page is left out of the menu on purpose; the Renew links below still open it.
   const items = owner
     ? [
         { href: "/dashboard", label: "Overview" }, { href: "/dashboard/redeem", label: "Redeem" }, { href: "/dashboard/payouts", label: "UPI requests", count: upi }, { href: "/dashboard/balance", label: "Reward balance" }, { href: "/dashboard/products", label: "Products" },
         { href: "/dashboard/qr", label: "QR stickers" }, { href: "/dashboard/customers", label: "Customers" }, { href: "/dashboard/campaigns", label: "Campaigns" },
-        { href: "/dashboard/alerts", label: "Alerts", count: alerts }, { href: "/dashboard/staff", label: "Staff" }, { href: "/dashboard/kyc", label: "KYC and bank" }, { href: "/dashboard/settings", label: "Settings" }, { href: "/dashboard/billing", label: "Billing" },
+        { href: "/dashboard/alerts", label: "Alerts", count: alerts }, { href: "/dashboard/staff", label: "Staff" }, { href: "/dashboard/kyc", label: "KYC and bank" }, { href: "/dashboard/settings", label: "Settings" },
       ]
     : [{ href: "/dashboard/redeem", label: "Redeem" }];
   const left = Math.ceil((m.planEndsAt.getTime() - Date.now()) / DAY_MS);

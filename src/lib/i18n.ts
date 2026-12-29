@@ -1,7 +1,7 @@
 export type Lang = "ml" | "en";
 
 const en = {
-  tagline: "Scan ചെയ്യൂ, Points നേടൂ",
+  tagline: "Scan and earn points",
   login_title: "Your points, one phone number",
   login_sub: "No app and no password. We send a code to your phone.",
   phone: "Mobile number", country: "Country", send_code: "Send code", code_label: "6-digit code",
@@ -9,7 +9,7 @@ const en = {
   consent: "By continuing you agree to our", privacy: "privacy policy",
   scan_genuine: "Genuine sticker from {shop}", scan_worth: "{n} points are waiting for you", scan_includes: "Includes a bonus: {name}",
   scan_enter_phone: "Enter your number to collect them.", claim: "Collect {n} points", claim_as: "Collecting to {phone}",
-  got: "{n} points കിട്ടി!", got_sub: "Added to your {shop} wallet.", balance_now: "Balance: {n} points, worth {rs}", open_wallet: "Open my wallet",
+  got: "You got {n} points!", got_sub: "Added to your {shop} wallet.", balance_now: "Balance: {n} points, worth {rs}", open_wallet: "Open my wallet",
   used_title: "Already redeemed", used_body: "This sticker was used on {date}. Each sticker works only once.",
   used_mine: "You already collected these points on {date}. They are in your wallet.",
   used_help: "If you just opened this product, tell the shop: sticker #{serial}.",

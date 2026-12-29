@@ -5,7 +5,7 @@ import { CustomerShell } from "@/components/customer-shell";
 import { db } from "@/lib/db";
 import { fmtDate, fmtNum, fmtRupees, pointsToPaise } from "@/lib/format";
 import { getT } from "@/lib/lang";
-import { expireWallet } from "@/lib/points";
+import { expireWallet, minRedeemPoints } from "@/lib/points";
 import { pageCustomer } from "@/lib/session";
 import { AutoRefresh, LiveCode, RedeemForm } from "./redeem";
 
@@ -27,6 +27,7 @@ export default async function WalletPage({ params }: { params: Promise<{ merchan
     db.redemption.findMany({ where: { walletId: found.id, kind: "UPI" }, orderBy: { createdAt: "desc" }, take: 5 }),
   ]);
   const m = wallet.merchant;
+  const min = await minRedeemPoints(db, customer.id, m);
   const live = latest?.status === "PENDING" && latest.expiresAt > new Date();
   const justDone = latest?.status === "COMPLETED" && Date.now() - latest.completedAt!.getTime() < 10 * 60_000;
   const label = (e: (typeof entries)[number]) =>
@@ -49,12 +50,12 @@ export default async function WalletPage({ params }: { params: Promise<{ merchan
           <>
             <h2 className="text-xl">{t("redeem")}</h2>
             {justDone && <p role="status" className="mt-2 font-semibold text-ok">{t("code_done", { n: fmtNum(latest.points) })}</p>}
-            {wallet.balance >= m.minRedeemPoints ? (
-              <RedeemForm merchantId={merchantId} balance={wallet.balance} min={m.minRedeemPoints} rate={{ conversionPoints: m.conversionPoints, conversionPaise: m.conversionPaise }} />
+            {wallet.balance >= min ? (
+              <RedeemForm merchantId={merchantId} balance={wallet.balance} min={min} rate={{ conversionPoints: m.conversionPoints, conversionPaise: m.conversionPaise }} />
             ) : (
               <>
-                <p className="mt-2">{t("redeem_more", { n: fmtNum(m.minRedeemPoints - wallet.balance) })}</p>
-                <div className="mt-3 h-2 overflow-hidden rounded-full bg-sky"><div className="h-full rounded-full bg-blue" style={{ width: `${(wallet.balance / m.minRedeemPoints) * 100}%` }} /></div>
+                <p className="mt-2">{t("redeem_more", { n: fmtNum(min - wallet.balance) })}</p>
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-sky"><div className="h-full rounded-full bg-blue" style={{ width: `${(wallet.balance / min) * 100}%` }} /></div>
               </>
             )}
           </>

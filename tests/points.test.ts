@@ -99,6 +99,33 @@ describe("redeeming", () => {
     await expect(createRedemption(f.c.id, f.m, 1501, "DISCOUNT")).rejects.toMatchObject({ code: "not_enough_points" });
   });
 
+  it("uses a scanned product's own minimum, the highest when there are several", async () => {
+    const f = await funded(); // 1500 points, shop minimum 1000, 1000 points = ₹100
+    const redeem = (points: number) => createRedemption(f.c.id, f.m, points, "DISCOUNT");
+    const set = (id: string, data: object) => db.product.update({ where: { id }, data });
+    await set(f.product.id, { minRedeemPaise: 12_000 });
+    await expect(redeem(1199)).rejects.toMatchObject({ code: "below_minimum" });
+    await expect(requestUpi(f.c.id, f.m, 1199, "asha@okaxis")).rejects.toMatchObject({ code: "below_minimum" });
+    expect((await redeem(1200)).valuePaise).toBe(12_000);
+    await set(f.product.id, { minRedeemPaise: 5_000 });
+    expect((await redeem(500)).valuePaise).toBe(5_000);
+
+    const other = await db.product.create({ data: { merchantId: f.m, name: "Product B", points: 1, minRedeemPaise: 14_000 } });
+    expect((await redeem(500)).points).toBe(500); // not scanned by this customer
+    const { id } = await f.sticker();
+    await db.qrCode.update({ where: { id }, data: { productId: other.id, status: "USED", customerId: f.c.id } });
+    await expect(redeem(1399)).rejects.toMatchObject({ code: "below_minimum" });
+    await set(other.id, { archivedAt: new Date() });
+    expect((await redeem(500)).points).toBe(500);
+  });
+
+  it("rounds the product minimum up, so it is never worth less than the amount", async () => {
+    const f = await funded(3, { conversionPoints: 300, conversionPaise: 10_000 });
+    await db.product.update({ where: { id: f.product.id }, data: { minRedeemPaise: 1_000 } });
+    await expect(createRedemption(f.c.id, f.m, 29, "DISCOUNT")).rejects.toMatchObject({ code: "below_minimum" });
+    expect((await createRedemption(f.c.id, f.m, 30, "DISCOUNT")).valuePaise).toBe(1_000);
+  });
+
   it("deducts once even if the code is confirmed many times at once", async () => {
     const f = await funded();
     const r = await createRedemption(f.c.id, f.m, 1000, "DISCOUNT");

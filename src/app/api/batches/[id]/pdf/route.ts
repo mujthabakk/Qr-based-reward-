@@ -20,6 +20,6 @@ export const GET = route(async (req, { id }) => {
     orderBy: { serial: "asc" }, select: { nonce: true, serial: true },
   });
   if (!codes.length) throw new AppError("empty", "No unused stickers to print here.", 404);
-  const pdf = await stickerPdf({ size, merchant: merchant.name, product: batch.product.name, codes });
+  const pdf = await stickerPdf({ size, lang: merchant.stickerLang === "ml" ? "ml" : "en", merchant: merchant.name, product: batch.product.name, codes });
   return download(new Uint8Array(pdf), `stickers-${id.slice(-6)}-${size}-part${part}.pdf`, "application/pdf");
 });

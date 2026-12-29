@@ -15,3 +15,5 @@ export const fmtCode = (c: string) => `${c.slice(0, 3)}-${c.slice(3)}`;
 
 type Rate = { conversionPoints: number; conversionPaise: number };
 export const pointsToPaise = (points: number, r: Rate) => Math.floor((points * r.conversionPaise) / r.conversionPoints);
+/** The fewest points worth at least this much. */
+export const paiseToPoints = (paise: number, r: Rate) => Math.ceil((paise * r.conversionPoints) / r.conversionPaise);

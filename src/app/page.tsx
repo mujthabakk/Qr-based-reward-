@@ -19,7 +19,8 @@ function QrArt({ url }: { url: string }) {
 }
 
 export default async function Home() {
-  const c = landing[await getLang()];
+  const lang = await getLang();
+  const c = landing[lang];
   const plans = await db.plan.findMany({ orderBy: { pricePaise: "asc" } });
   const wa = env().CONTACT_WHATSAPP?.replace(/\D/g, "");
   const cap = (n: number | null) => (n === null ? c.unlimited : fmtNum(n));
@@ -37,7 +38,7 @@ export default async function Home() {
         </header>
         <section className={`${wrap} grid items-center gap-12 pb-20 pt-10 md:grid-cols-[1.15fr_1fr] md:pb-28 md:pt-16`}>
           <div>
-            <h1 className="text-5xl font-extrabold leading-[1.15]! sm:text-6xl lg:text-7xl"><span className="block">Scan ചെയ്യൂ,</span><span className="block text-[#7fabff]">Points നേടൂ</span></h1>
+            <h1 className="text-5xl font-extrabold leading-[1.15]! sm:text-6xl lg:text-7xl"><span className="block">{lang === "ml" ? "Scan ചെയ്യൂ," : "Scan and"}</span><span className="block text-[#7fabff]">{lang === "ml" ? "Points നേടൂ" : "earn points"}</span></h1>
             <p className="mt-6 max-w-xl text-xl text-[#d5e0f5]">{c.lead}</p>
             <div className="mt-8 flex flex-wrap gap-3"><Link href="/merchant/register" className="btn btn-primary px-6 text-lg">{c.start}</Link><a href="#demo" className="btn border border-white/35 px-6 text-lg hover:bg-white/10">{c.see}</a></div>
           </div>
@@ -45,7 +46,7 @@ export default async function Home() {
             <div className="relative rounded-2xl bg-white p-6 text-center text-navy">
               <p className="mb-4 text-lg font-bold">{c.slip}</p>
               <QrArt url={env().NEXT_PUBLIC_APP_URL} />
-              <p className="mt-4 font-bold">Scan ചെയ്യൂ, Points നേടൂ</p>
+              <p className="mt-4 font-bold">{lang === "ml" ? "Scan ചെയ്യൂ, Points നേടൂ" : "Scan and earn points"}</p>
               <p className="stamp absolute -bottom-8 -right-2 rounded-xl border-4 border-white bg-blue px-4 py-2 text-2xl font-extrabold text-white sm:-right-8">{c.got}</p>
             </div>
             <figcaption className="mt-12 text-sm text-[#c3d4f5]">{c.slipNote}</figcaption>

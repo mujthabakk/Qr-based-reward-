@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "ScanKitti", template: "%s | ScanKitti" },
-  description: "Scan ചെയ്യൂ, Points നേടൂ. QR sticker rewards for shops and brands in Kerala and the GCC.",
+  description: "Scan and earn points. QR sticker rewards for shops and brands in Kerala and the GCC.",
 };
 export const viewport: Viewport = { themeColor: "#071a3d" };
 

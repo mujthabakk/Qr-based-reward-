@@ -4,7 +4,7 @@ import { LANG_COOKIE } from "./constants";
 import { translate, type Key, type Lang, type Vars } from "./i18n";
 
 export async function getLang(): Promise<Lang> {
-  return (await cookies()).get(LANG_COOKIE)?.value === "en" ? "en" : "ml";
+  return (await cookies()).get(LANG_COOKIE)?.value === "ml" ? "ml" : "en";
 }
 
 export async function getT() {

@@ -123,6 +123,8 @@ model Merchant {
   conversionPoints Int            @default(1000)
   conversionPaise  Int            @default(10000)
   minRedeemPoints  Int            @default(1000)
+  /// Language of the line printed on QR stickers: "en" or "ml"
+  stickerLang      String         @default("en")
   /// null: points never expire
   pointsExpiryDays Int?           @default(365)
   /// Reward money the shop has paid in, less what is spent or set aside. Always the sum of its BalanceEntry rows
@@ -233,6 +235,8 @@ model Product {
   sku        String?
   /// null: use the category's points
   points     Int?
+  /// Customers who scanned this product must redeem at least this much. null: the shop's minRedeemPoints
+  minRedeemPaise Int?
   archivedAt DateTime?
   createdAt  DateTime  @default(now())
   merchant   Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)

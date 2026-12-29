@@ -1,13 +1,13 @@
 import { ActionButton, ApiForm } from "@/components/forms";
 import { Empty, Field, PageHead, Section } from "@/components/ui";
 import { db } from "@/lib/db";
-import { fmtNum } from "@/lib/format";
+import { fmtNum, fmtRupees } from "@/lib/format";
 import { pageOwner } from "@/lib/session";
 
-type P = { name: string; sku: string | null; points: number | null; categoryId: string | null };
+type P = { name: string; sku: string | null; points: number | null; minRedeemPaise: number | null; categoryId: string | null };
 
 export default async function Products() {
-  const { merchantId } = await pageOwner();
+  const { merchantId, merchant } = await pageOwner();
   const [products, categories] = await Promise.all([
     db.product.findMany({ where: { merchantId, archivedAt: null }, include: { category: true, _count: { select: { qrCodes: true } } }, orderBy: { createdAt: "desc" } }),
     db.category.findMany({ where: { merchantId }, include: { _count: { select: { products: { where: { archivedAt: null } } } } }, orderBy: { name: "asc" } }),
@@ -18,6 +18,7 @@ export default async function Products() {
       <Field label="Points" help="Leave empty to use the category's points"><input className="input" name="points" inputMode="numeric" defaultValue={p?.points ?? ""} /></Field>
       <Field label="Category"><select className="input" name="categoryId" defaultValue={p?.categoryId ?? ""}><option value="">None</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name} ({fmtNum(c.points)} points)</option>)}</select></Field>
       <Field label="SKU (optional)"><input className="input" name="sku" maxLength={60} defaultValue={p?.sku ?? ""} /></Field>
+      <Field label="Minimum redeem amount in ₹ (optional)" help={`Customers who scan this product can redeem only from this amount. Leave empty to use the shop's minimum, ${fmtNum(merchant.minRedeemPoints)} points`}><input className="input" name="minRedeemRupees" inputMode="numeric" defaultValue={p?.minRedeemPaise ? p.minRedeemPaise / 100 : ""} /></Field>
     </>
   );
   const grid = "grid gap-4 sm:grid-cols-2";
@@ -32,7 +33,7 @@ export default async function Products() {
             <li key={p.id} className="py-4">
               <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
                 <span><strong className="text-lg">{p.name}</strong>{p.sku && <span className="ml-2 text-sm text-muted">{p.sku}</span>}</span>
-                <span><strong>{fmtNum(p.points ?? p.category?.points ?? 0)}</strong> points{p.points === null && ` (from ${p.category?.name})`}<span className="text-muted">, {fmtNum(p._count.qrCodes)} QR codes</span></span>
+                <span><strong>{fmtNum(p.points ?? p.category?.points ?? 0)}</strong> points{p.points === null && ` (from ${p.category?.name})`}<span className="text-muted">, {fmtNum(p._count.qrCodes)} QR codes{p.minRedeemPaise !== null && `, redeem from ${fmtRupees(p.minRedeemPaise)}`}</span></span>
               </div>
               <div className="mt-2 flex flex-wrap items-start gap-2">
                 <details className="open:w-full"><summary className="btn btn-plain btn-sm">Edit</summary><div className="mt-3 rounded-lg bg-page p-4"><ApiForm action={`/api/products/${p.id}`} method="PATCH" submit="Save changes" className={grid}>{fields(p)}</ApiForm></div></details>

@@ -11,6 +11,7 @@ export const PATCH = route(async (req) => {
     conversionPoints: int(1, 1_000_000, "Points"),
     conversionRupees: z.coerce.number({ error: "Rupees must be a number" }).min(0.01, "Rupees must be more than 0").max(100_000, "Rupees is too high"),
     minRedeemPoints: int(1, 10_000_000, "Minimum points"),
+    stickerLang: z.enum(["en", "ml"], "Pick a sticker language").optional(),
     pointsExpiryDays: optionalInt(1, 3650, "Expiry days"),
   }));
   const conversionPaise = Math.round(conversionRupees * 100);
