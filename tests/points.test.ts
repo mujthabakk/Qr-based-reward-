@@ -100,6 +100,11 @@ describe("redeeming", () => {
     await expect(createRedemption(f.c.id, f.m, 1501, "DISCOUNT")).rejects.toMatchObject({ code: "not_enough_points" });
   });
 
+  it("starts a new shop at 1 point = ₹1", async () => {
+    const m = await db.merchant.create({ data: { name: "New", phone: "+919800000000", city: "Kochi", planEndsAt: new Date() } });
+    expect(m).toMatchObject({ conversionPoints: 1, conversionPaise: 100, minRedeemPoints: 100 });
+  });
+
   it("uses a scanned product's own minimum, the highest when there are several", async () => {
     const f = await funded(); // 1500 points, shop minimum 1000, 1000 points = ₹100
     const redeem = (points: number) => createRedemption(f.c.id, f.m, points, "DISCOUNT");

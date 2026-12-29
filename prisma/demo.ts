@@ -18,7 +18,7 @@ async function main() {
 
   const m = await db.merchant.create({
     data: {
-      name: "Demo Bakery", phone: "+919800000000", city: "Kozhikode", planTier: "GROWTH", planEndsAt: new Date(Date.now() + 300 * DAY),
+      name: "Demo Bakery", phone: "+919800000000", city: "Kozhikode", planTier: "GROWTH", conversionPoints: 1000, conversionPaise: 10_000, minRedeemPoints: 1000, planEndsAt: new Date(Date.now() + 300 * DAY),
       createdAt: new Date(start),
       users: { create: [
         { email: "owner@demo.test", name: "Demo Owner", role: "OWNER", passwordHash, pinHash },

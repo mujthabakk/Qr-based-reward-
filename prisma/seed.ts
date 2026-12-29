@@ -39,7 +39,7 @@ async function demo() {
     for (const [phone, name] of [["+919000000001", "Demo Customer 1"], ["+919000000002", "Demo Customer 2"]]) {
       customers.push(await tx.customer.upsert({ where: { phone }, create: { phone, name }, update: {} }));
     }
-    const products = [["Product A", 100, 7], ["Product B", 250, 7], ["ഹൽവ 500g", 500, 6]] as const;
+    const products = [["Product A", 10, 7], ["Product B", 25, 7], ["ഹൽവ 500g", 50, 6]] as const;
     for (const [i, [name, points, quantity]] of products.entries()) {
       const product = await tx.product.create({ data: { merchantId: m.id, name, points } });
       const batch = await tx.qrBatch.create({ data: { merchantId: m.id, productId: product.id, quantity, note: "Demo" } });

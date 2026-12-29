@@ -8,7 +8,7 @@ export default async function Settings() {
   return (
     <>
       <PageHead title="Settings" />
-      <Section title="Points and shop" note={`Now: ${fmtNum(m.conversionPoints)} points = ${fmtRupees(m.conversionPaise)}. The smallest redemption is ${fmtNum(m.minRedeemPoints)} points, worth ${fmtRupees(pointsToPaise(m.minRedeemPoints, m))}.`}>
+      <Section title="Points and shop" note={`Now: ${fmtNum(m.conversionPoints)} ${m.conversionPoints === 1 ? "point" : "points"} = ${fmtRupees(m.conversionPaise)}. The smallest redemption is ${fmtNum(m.minRedeemPoints)} points, worth ${fmtRupees(pointsToPaise(m.minRedeemPoints, m))}.`}>
         <ApiForm action="/api/settings" method="PATCH" submit="Save settings" className="grid gap-4 sm:grid-cols-2">
           <Field label="This many points"><input className="input" name="conversionPoints" inputMode="numeric" required defaultValue={m.conversionPoints} /></Field>
           <Field label="are worth this many rupees" help="A change applies to points customers already hold"><input className="input" name="conversionRupees" inputMode="decimal" required defaultValue={m.conversionPaise / 100} /></Field>

@@ -8,7 +8,7 @@ export const device = (id = randomUUID()) => ({ ip: "1.2.3.4", userAgent: "test"
 
 export async function shop(over: object = {}) {
   await seedPlans(db);
-  const merchant = await db.merchant.create({ data: { name: "Shop", phone: "+919800000000", city: "Kochi", planEndsAt: addDays(new Date(), 10), ...over } });
+  const merchant = await db.merchant.create({ data: { name: "Shop", phone: "+919800000000", city: "Kochi", planEndsAt: addDays(new Date(), 10), conversionPoints: 1000, conversionPaise: 10_000, minRedeemPoints: 1000, ...over } });
   const staff = await db.user.create({ data: { email: `${randomUUID()}@t.test`, name: "S", role: "STAFF", passwordHash: "x", merchantId: merchant.id } });
   const product = await db.product.create({ data: { merchantId: merchant.id, name: "Product A", points: 500 } });
   const batch = await db.qrBatch.create({ data: { merchantId: merchant.id, productId: product.id, quantity: 1 } });

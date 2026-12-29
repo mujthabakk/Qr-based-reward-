@@ -120,9 +120,9 @@ model Merchant {
   planTier         PlanTier       @default(TRIAL)
   planEndsAt       DateTime
   /// conversionPoints points are worth conversionPaise paise
-  conversionPoints Int            @default(1000)
-  conversionPaise  Int            @default(10000)
-  minRedeemPoints  Int            @default(1000)
+  conversionPoints Int            @default(1)
+  conversionPaise  Int            @default(100)
+  minRedeemPoints  Int            @default(100)
   /// Language of the line printed on QR stickers: "en" or "ml"
   stickerLang      String         @default("en")
   /// null: points never expire
