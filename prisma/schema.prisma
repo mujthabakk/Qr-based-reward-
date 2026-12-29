@@ -1,0 +1,453 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PlanTier {
+  TRIAL
+  BASIC
+  GROWTH
+  PRO
+}
+
+enum MerchantStatus {
+  ACTIVE
+  BLOCKED
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  OWNER
+  STAFF
+}
+
+enum QrStatus {
+  UNUSED
+  USED
+  VOID
+}
+
+enum ScanResult {
+  OPENED
+  REDEEMED
+  ALREADY_USED
+  REFUSED
+}
+
+enum PointsType {
+  EARN
+  BONUS
+  REDEEM
+  EXPIRE
+}
+
+enum RedemptionStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+enum RedemptionKind {
+  DISCOUNT
+  CASHBACK
+}
+
+enum CampaignType {
+  MULTIPLIER
+  FLAT_BONUS
+  BIRTHDAY
+}
+
+enum PaymentStatus {
+  CREATED
+  PAID
+  FAILED
+}
+
+enum AlertType {
+  QR_RESCANNED
+  DEVICE_VELOCITY
+  PIN_FAILURES
+}
+
+/// Subscription plans. A null limit means unlimited.
+model Plan {
+  tier          PlanTier @id
+  name          String
+  pricePaise    Int
+  durationDays  Int
+  maxProducts   Int?
+  maxQrPerMonth Int?
+  maxCustomers  Int?
+}
+
+model Merchant {
+  id               String         @id @default(cuid())
+  name             String
+  phone            String
+  city             String
+  status           MerchantStatus @default(ACTIVE)
+  blockedReason    String?
+  planTier         PlanTier       @default(TRIAL)
+  planEndsAt       DateTime
+  /// conversionPoints points are worth conversionPaise paise
+  conversionPoints Int            @default(1000)
+  conversionPaise  Int            @default(10000)
+  minRedeemPoints  Int            @default(1000)
+  /// null: points never expire
+  pointsExpiryDays Int?           @default(365)
+  createdAt        DateTime       @default(now())
+
+  users         User[]
+  categories    Category[]
+  products      Product[]
+  batches       QrBatch[]
+  qrCodes       QrCode[]
+  wallets       Wallet[]
+  redemptions   Redemption[]
+  campaigns     Campaign[]
+  subscriptions Subscription[]
+  payments      Payment[]
+  alerts        FraudAlert[]
+}
+
+/// Super admins, merchant owners and counter staff.
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         UserRole
+  merchantId   String?
+  /// Needed to confirm redemptions at the counter
+  pinHash      String?
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  merchant     Merchant? @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  sessions    Session[]
+  resets      PasswordReset[]
+  redemptions Redemption[]
+
+  @@index([merchantId])
+}
+
+model PasswordReset {
+  tokenHash String    @id
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// One account per phone number, shared across merchants.
+model Customer {
+  id         String   @id @default(cuid())
+  phone      String   @unique
+  name       String?
+  birthMonth Int?
+  birthDay   Int?
+  createdAt  DateTime @default(now())
+
+  sessions Session[]
+  wallets  Wallet[]
+  qrCodes  QrCode[]
+}
+
+model Session {
+  tokenHash  String    @id
+  userId     String?
+  customerId String?
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
+  user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([customerId])
+  @@index([expiresAt])
+}
+
+model OtpChallenge {
+  id         String    @id @default(cuid())
+  phone      String
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, createdAt])
+}
+
+/// Default points for a group of products.
+model Category {
+  id         String    @id @default(cuid())
+  merchantId String
+  name       String
+  points     Int
+  merchant   Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  products   Product[]
+
+  @@unique([merchantId, name])
+}
+
+model Product {
+  id         String    @id @default(cuid())
+  merchantId String
+  categoryId String?
+  name       String
+  sku        String?
+  /// null: use the category's points
+  points     Int?
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  merchant   Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  category   Category? @relation(fields: [categoryId], references: [id])
+
+  batches   QrBatch[]
+  qrCodes   QrCode[]
+  campaigns Campaign[]
+
+  @@index([merchantId, archivedAt])
+}
+
+model QrBatch {
+  id         String   @id @default(cuid())
+  merchantId String
+  productId  String
+  quantity   Int
+  note       String?
+  createdAt  DateTime @default(now())
+  merchant   Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  product    Product  @relation(fields: [productId], references: [id])
+  qrCodes    QrCode[]
+
+  @@index([merchantId, createdAt])
+}
+
+/// One sticker. The QR holds nonce + HMAC(nonce); only the nonce is stored,
+/// so a database leak alone does not allow stickers to be forged.
+model QrCode {
+  id         String    @id @default(cuid())
+  nonce      String    @unique
+  merchantId String
+  productId  String
+  batchId    String
+  /// Position in the batch, printed on the sticker for support
+  serial     Int
+  status     QrStatus  @default(UNUSED)
+  usedAt     DateTime?
+  customerId String?
+  deviceId   String?
+  ip         String?
+  userAgent  String?
+  points     Int?
+  merchant   Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  product    Product   @relation(fields: [productId], references: [id])
+  batch      QrBatch   @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  customer   Customer? @relation(fields: [customerId], references: [id])
+
+  scans  ScanEvent[]
+  alerts FraudAlert[]
+
+  @@unique([batchId, serial])
+  @@index([merchantId, status])
+  @@index([merchantId, usedAt])
+  @@index([deviceId, usedAt])
+}
+
+model ScanEvent {
+  id         String     @id @default(cuid())
+  qrCodeId   String
+  result     ScanResult
+  customerId String?
+  deviceId   String?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime   @default(now())
+  qrCode     QrCode     @relation(fields: [qrCodeId], references: [id], onDelete: Cascade)
+
+  @@index([qrCodeId, createdAt])
+}
+
+/// A customer's points with one merchant.
+model Wallet {
+  id         String   @id @default(cuid())
+  customerId String
+  merchantId String
+  balance    Int      @default(0)
+  createdAt  DateTime @default(now())
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  merchant   Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  entries     PointsEntry[]
+  redemptions Redemption[]
+
+  @@unique([customerId, merchantId])
+  @@index([merchantId, balance])
+}
+
+/// Append-only ledger; a wallet's balance is always the sum of its entries.
+model PointsEntry {
+  id           String      @id @default(cuid())
+  walletId     String
+  type         PointsType
+  points       Int
+  /// Unspent part of a credit, consumed oldest-expiry-first
+  remaining    Int         @default(0)
+  expiresAt    DateTime?
+  label        String
+  campaignId   String?
+  redemptionId String?
+  /// Stops the same credit being applied twice
+  dedupeKey    String?     @unique
+  createdAt    DateTime    @default(now())
+  wallet       Wallet      @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  campaign     Campaign?   @relation(fields: [campaignId], references: [id])
+  redemption   Redemption? @relation(fields: [redemptionId], references: [id])
+
+  @@index([walletId, createdAt])
+  @@index([expiresAt])
+}
+
+model Redemption {
+  id          String           @id @default(cuid())
+  merchantId  String
+  walletId    String
+  code        String
+  kind        RedemptionKind
+  points      Int
+  /// Fixed when the code is created, so a later rate change cannot alter it
+  valuePaise  Int
+  status      RedemptionStatus @default(PENDING)
+  expiresAt   DateTime
+  completedAt DateTime?
+  staffId     String?
+  createdAt   DateTime         @default(now())
+  merchant    Merchant         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  wallet      Wallet           @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  staff       User?            @relation(fields: [staffId], references: [id])
+  entries     PointsEntry[]
+
+  @@unique([merchantId, code])
+  @@index([walletId, status])
+  @@index([merchantId, completedAt])
+}
+
+model Campaign {
+  id            String       @id @default(cuid())
+  merchantId    String
+  type          CampaignType
+  name          String
+  /// MULTIPLIER only: 200 = 2x points
+  multiplierPct Int?
+  /// FLAT_BONUS and BIRTHDAY
+  bonusPoints   Int?
+  productId     String?
+  startsAt      DateTime
+  endsAt        DateTime
+  active        Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  merchant      Merchant     @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  product       Product?     @relation(fields: [productId], references: [id])
+  entries       PointsEntry[]
+
+  @@index([merchantId, active, startsAt, endsAt])
+}
+
+model Subscription {
+  id         String   @id @default(cuid())
+  merchantId String
+  planTier   PlanTier
+  startsAt   DateTime
+  endsAt     DateTime
+  /// null when granted by an admin or as the free trial
+  paymentId  String?  @unique
+  createdAt  DateTime @default(now())
+  merchant   Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  payment    Payment? @relation(fields: [paymentId], references: [id])
+
+  @@index([merchantId, endsAt])
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  merchantId        String
+  planTier          PlanTier
+  amountPaise       Int
+  status            PaymentStatus @default(CREATED)
+  razorpayOrderId   String        @unique
+  razorpayPaymentId String?       @unique
+  createdAt         DateTime      @default(now())
+  paidAt            DateTime?
+  merchant          Merchant      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  subscription      Subscription?
+
+  @@index([merchantId, createdAt])
+}
+
+model FraudAlert {
+  id         String    @id @default(cuid())
+  merchantId String
+  type       AlertType
+  message    String
+  qrCodeId   String?
+  deviceId   String?
+  /// One open alert per subject per day
+  dedupeKey  String    @unique
+  resolvedAt DateTime?
+  createdAt  DateTime  @default(now())
+  merchant   Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  qrCode     QrCode?   @relation(fields: [qrCodeId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, resolvedAt])
+}
+
+/// Fixed-window counters, kept in Postgres so limits hold across app instances.
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
+model DemoRequest {
+  id        String    @id @default(cuid())
+  name      String
+  phone     String
+  business  String
+  city      String?
+  message   String?
+  handledAt DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model NotificationLog {
+  id        String   @id @default(cuid())
+  channel   String
+  template  String
+  recipient String
+  status    String
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  merchantId String?
+  action     String
+  detail     String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}

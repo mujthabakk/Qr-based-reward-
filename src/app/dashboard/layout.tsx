@@ -1,0 +1,38 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ConsoleShell } from "@/components/console-shell";
+import { Notice } from "@/components/ui";
+import { db } from "@/lib/db";
+import { fmtDate } from "@/lib/format";
+import { pageMember } from "@/lib/session";
+import { DAY_MS } from "@/lib/time";
+
+export const metadata: Metadata = { title: "Dashboard", robots: { index: false } };
+
+export default async function Layout({ children }: { children: React.ReactNode }) {
+  const user = await pageMember();
+  const m = user.merchant;
+  const owner = user.role === "OWNER";
+  const alerts = owner ? await db.fraudAlert.count({ where: { merchantId: m.id, resolvedAt: null } }) : 0;
+  const items = owner
+    ? [
+        { href: "/dashboard", label: "Overview" }, { href: "/dashboard/redeem", label: "Redeem" }, { href: "/dashboard/products", label: "Products" },
+        { href: "/dashboard/qr", label: "QR stickers" }, { href: "/dashboard/customers", label: "Customers" }, { href: "/dashboard/campaigns", label: "Campaigns" },
+        { href: "/dashboard/alerts", label: "Alerts", count: alerts }, { href: "/dashboard/staff", label: "Staff" }, { href: "/dashboard/settings", label: "Settings" }, { href: "/dashboard/billing", label: "Billing" },
+      ]
+    : [{ href: "/dashboard/redeem", label: "Redeem" }];
+  const left = Math.ceil((m.planEndsAt.getTime() - Date.now()) / DAY_MS);
+  return (
+    <ConsoleShell items={items} home={owner ? "/dashboard" : "/dashboard/redeem"} who={`${m.name}, ${user.name}`} lang>
+      {m.status === "BLOCKED" ? (
+        <Notice tone="bad"><strong>This account is blocked.</strong> {m.blockedReason} Customers cannot scan or redeem. Contact ScanKitti support.</Notice>
+      ) : (
+        <>
+          {owner && left <= 0 && <Notice tone="bad">Your plan ended on {fmtDate(m.planEndsAt)}. Printed stickers still work, but you cannot add products or make new QR codes. <Link className="link" href="/dashboard/billing">Renew</Link></Notice>}
+          {owner && left > 0 && left <= 7 && <Notice>Your plan ends on {fmtDate(m.planEndsAt)}. <Link className="link" href="/dashboard/billing">Renew</Link></Notice>}
+          {children}
+        </>
+      )}
+    </ConsoleShell>
+  );
+}

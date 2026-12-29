@@ -1,0 +1,107 @@
+import "server-only";
+import { Prisma } from "@/generated/prisma/client";
+import { db } from "./db";
+import { addDays, istStart } from "./time";
+
+export type Period = "day" | "week" | "month";
+export type Point = { date: string; scans: number; issued: number; redeemed: number };
+
+const RANGE: Record<Period, string> = { day: "29 days", week: "11 weeks", month: "11 months" };
+
+/** Every bucket in the range, including the empty ones, in Indian time. */
+export async function series(merchantId: string, period: Period): Promise<Point[]> {
+  const unit = Prisma.raw(`'${period}'`);
+  const range = Prisma.raw(`interval '${RANGE[period]}'`);
+  const step = Prisma.raw(`interval '1 ${period}'`);
+  // Timestamps are stored as UTC without a zone.
+  const bucket = (col: string) => Prisma.raw(`date_trunc('${period}', ${col} AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')`);
+  const rows = await db.$queryRaw<{ date: string; scans: number; issued: number; redeemed: number }[]>`
+    WITH b AS (
+      SELECT generate_series(
+        date_trunc(${unit}, now() AT TIME ZONE 'Asia/Kolkata') - ${range},
+        date_trunc(${unit}, now() AT TIME ZONE 'Asia/Kolkata'), ${step}) AS t
+    ), s AS (
+      SELECT ${bucket(`"usedAt"`)} AS t, count(*) AS n FROM "QrCode"
+      WHERE "merchantId" = ${merchantId} AND "usedAt" IS NOT NULL GROUP BY 1
+    ), p AS (
+      SELECT ${bucket(`e."createdAt"`)} AS t,
+        sum(e."points") FILTER (WHERE e."type" IN ('EARN','BONUS')) AS issued,
+        -sum(e."points") FILTER (WHERE e."type" = 'REDEEM') AS redeemed
+      FROM "PointsEntry" e JOIN "Wallet" w ON w."id" = e."walletId"
+      WHERE w."merchantId" = ${merchantId} GROUP BY 1
+    )
+    SELECT to_char(b.t, 'YYYY-MM-DD') AS date, coalesce(s.n, 0)::int AS scans,
+      coalesce(p.issued, 0)::int AS issued, coalesce(p.redeemed, 0)::int AS redeemed
+    FROM b LEFT JOIN s ON s.t = b.t LEFT JOIN p ON p.t = b.t ORDER BY b.t`;
+  return rows;
+}
+
+export async function overview(merchantId: string) {
+  const [byStatus, points, topProducts, topCustomers] = await Promise.all([
+    db.qrCode.groupBy({ by: ["status"], where: { merchantId }, _count: true }),
+    db.pointsEntry.groupBy({ by: ["type"], where: { wallet: { merchantId } }, _sum: { points: true } }),
+    db.$queryRaw<{ id: string; name: string; scans: number; points: number }[]>`
+      SELECT p."id", p."name", count(*)::int AS scans, coalesce(sum(q."points"), 0)::int AS points
+      FROM "QrCode" q JOIN "Product" p ON p."id" = q."productId"
+      WHERE q."merchantId" = ${merchantId} AND q."status" = 'USED'
+      GROUP BY p."id" ORDER BY scans DESC, p."name" LIMIT 5`,
+    db.$queryRaw<{ id: string; name: string | null; phone: string; scans: number; points: number }[]>`
+      SELECT c."id", c."name", c."phone", count(*)::int AS scans, coalesce(sum(q."points"), 0)::int AS points
+      FROM "QrCode" q JOIN "Customer" c ON c."id" = q."customerId"
+      WHERE q."merchantId" = ${merchantId} AND q."status" = 'USED'
+      GROUP BY c."id" ORDER BY points DESC LIMIT 5`,
+  ]);
+  const n = (s: string) => byStatus.find((r) => r.status === s)?._count ?? 0;
+  const p = (t: string) => Math.abs(points.find((r) => r.type === t)?._sum.points ?? 0);
+  return {
+    generated: n("UNUSED") + n("USED") + n("VOID"), scanned: n("USED"), pending: n("UNUSED"),
+    issued: p("EARN") + p("BONUS"), redeemed: p("REDEEM"), topProducts, topCustomers,
+  };
+}
+
+export const EXPORTS = ["scans", "customers", "redemptions", "qr"] as const;
+export type ExportKind = (typeof EXPORTS)[number];
+type Cell = string | number | Date | null;
+
+export async function exportRows(merchantId: string, kind: ExportKind, from?: string, to?: string): Promise<{ header: string[]; rows: Cell[][] }> {
+  const range = from || to ? { ...(from && { gte: istStart(from) }), ...(to && { lt: addDays(istStart(to), 1) }) } : undefined;
+  if (kind === "customers") {
+    const rows = await db.wallet.findMany({ where: { merchantId, createdAt: range }, include: { customer: true }, orderBy: { createdAt: "desc" } });
+    return { header: ["Phone", "Name", "Points balance", "Joined"], rows: rows.map((w) => [w.customer.phone, w.customer.name, w.balance, w.createdAt]) };
+  }
+  if (kind === "redemptions") {
+    const rows = await db.redemption.findMany({
+      where: { merchantId, status: "COMPLETED", completedAt: range }, include: { wallet: { include: { customer: true } }, staff: true }, orderBy: { completedAt: "desc" },
+    });
+    return {
+      header: ["Date", "Phone", "Name", "Type", "Points", "Value (Rs)", "Staff"],
+      rows: rows.map((r) => [r.completedAt, r.wallet.customer.phone, r.wallet.customer.name, r.kind, r.points, r.valuePaise / 100, r.staff?.name ?? null]),
+    };
+  }
+  const rows = await db.qrCode.findMany({
+    where: { merchantId, ...(kind === "scans" ? { status: "USED", usedAt: range } : { batch: { createdAt: range } }) },
+    include: { product: true, customer: true, batch: true }, orderBy: kind === "scans" ? { usedAt: "desc" } : [{ batch: { createdAt: "desc" } }, { serial: "asc" }],
+  });
+  return {
+    header: ["Batch date", "Product", "Sticker no.", "Status", "Scanned at", "Phone", "Name", "Points", "Device"],
+    rows: rows.map((q) => [q.batch.createdAt, q.product.name, q.serial, q.status, q.usedAt, q.customer?.phone ?? null, q.customer?.name ?? null, q.points, q.userAgent]),
+  };
+}
+
+export function toCsv(header: string[], rows: Cell[][]) {
+  const cell = (v: Cell) => {
+    if (v === null) return "";
+    if (typeof v === "number") return String(v);
+    let s = v instanceof Date ? istStamp(v) : v;
+    // Names come from shoppers; a leading = + - @ would run as a formula in Excel.
+    if (/^[=+\-@\t\r]/.test(s) && !/^\+\d+$/.test(s)) s = "'" + s;
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  // The BOM makes Excel read Malayalam correctly.
+  return "\uFEFF" + [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
+}
+
+export function istStamp(d: Date) {
+  const t = new Date(d.getTime() + 5.5 * 3_600_000).toISOString();
+  return `${t.slice(0, 10)} ${t.slice(11, 16)}`;
+}

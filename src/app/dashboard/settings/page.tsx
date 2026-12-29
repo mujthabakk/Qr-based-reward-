@@ -1,0 +1,23 @@
+import { ApiForm } from "@/components/forms";
+import { Field, PageHead, Section } from "@/components/ui";
+import { fmtNum, fmtRupees, pointsToPaise } from "@/lib/format";
+import { pageOwner } from "@/lib/session";
+
+export default async function Settings() {
+  const { merchant: m } = await pageOwner();
+  return (
+    <>
+      <PageHead title="Settings" />
+      <Section title="Points and shop" note={`Now: ${fmtNum(m.conversionPoints)} points = ${fmtRupees(m.conversionPaise)}. The smallest redemption is ${fmtNum(m.minRedeemPoints)} points, worth ${fmtRupees(pointsToPaise(m.minRedeemPoints, m))}.`}>
+        <ApiForm action="/api/settings" method="PATCH" submit="Save settings" className="grid gap-4 sm:grid-cols-2">
+          <Field label="This many points"><input className="input" name="conversionPoints" inputMode="numeric" required defaultValue={m.conversionPoints} /></Field>
+          <Field label="are worth this many rupees" help="A change applies to points customers already hold"><input className="input" name="conversionRupees" inputMode="decimal" required defaultValue={m.conversionPaise / 100} /></Field>
+          <Field label="Minimum points to redeem"><input className="input" name="minRedeemPoints" inputMode="numeric" required defaultValue={m.minRedeemPoints} /></Field>
+          <Field label="Points expire after (days)" help="Leave empty for never. Applies to points earned from now on"><input className="input" name="pointsExpiryDays" inputMode="numeric" defaultValue={m.pointsExpiryDays ?? ""} /></Field>
+          <Field label="Business name" help="Printed on stickers"><input className="input" name="name" required maxLength={80} defaultValue={m.name} /></Field>
+          <Field label="City"><input className="input" name="city" required maxLength={60} defaultValue={m.city} /></Field>
+        </ApiForm>
+      </Section>
+    </>
+  );
+}
