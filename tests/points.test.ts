@@ -105,7 +105,7 @@ describe("redeeming", () => {
     expect(m).toMatchObject({ conversionPoints: 1, conversionPaise: 100, minRedeemPoints: 100 });
   });
 
-  it("uses a scanned product's own minimum, the highest when there are several", async () => {
+  it("uses a scanned product's own minimum, the lowest when there are several", async () => {
     const f = await funded(); // 1500 points, shop minimum 1000, 1000 points = ₹100
     const redeem = (points: number) => createRedemption(f.c.id, f.m, points, "DISCOUNT");
     const set = (id: string, data: object) => db.product.update({ where: { id }, data });
@@ -120,8 +120,12 @@ describe("redeeming", () => {
     expect((await redeem(500)).points).toBe(500); // not scanned by this customer
     const { id } = await f.sticker();
     await db.qrCode.update({ where: { id }, data: { productId: other.id, status: "USED", customerId: f.c.id } });
-    await expect(redeem(1399)).rejects.toMatchObject({ code: "below_minimum" });
+    expect((await redeem(500)).points).toBe(500); // a higher minimum changes nothing
+    await set(other.id, { minRedeemPaise: 100 });
+    expect((await redeem(10)).valuePaise).toBe(100);
+    await expect(redeem(9)).rejects.toMatchObject({ code: "below_minimum" });
     await set(other.id, { archivedAt: new Date() });
+    await expect(redeem(499)).rejects.toMatchObject({ code: "below_minimum" });
     expect((await redeem(500)).points).toBe(500);
   });
 

@@ -105,14 +105,14 @@ export async function claimQr(token: string, customerId: string, device: Device)
 
 /**
  * The fewest points this customer can redeem. A product's own minimum replaces the shop's for customers who scanned it;
- * with several products the highest applies, because all points share one wallet. Removed products no longer count.
+ * with several products the lowest applies, so a product that promises a small redemption keeps its promise. Removed products no longer count.
  */
 export async function minRedeemPoints(tx: Tx, customerId: string, m: Pick<Merchant, "id" | "minRedeemPoints" | "conversionPoints" | "conversionPaise">) {
   const scanned = await tx.product.findMany({
     where: { merchantId: m.id, archivedAt: null, qrCodes: { some: { customerId } } }, select: { minRedeemPaise: true },
   });
   if (!scanned.length) return m.minRedeemPoints;
-  return Math.max(...scanned.map((p) => (p.minRedeemPaise === null ? m.minRedeemPoints : paiseToPoints(p.minRedeemPaise, m))));
+  return Math.min(...scanned.map((p) => (p.minRedeemPaise === null ? m.minRedeemPoints : paiseToPoints(p.minRedeemPaise, m))));
 }
 
 export const purchaseLabel = (q: { name: string | null; amountPaise: number }) => q.name ?? `Purchase of ${fmtRupees(q.amountPaise)}`;

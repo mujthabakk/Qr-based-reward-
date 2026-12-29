@@ -18,7 +18,7 @@ export default async function Products() {
       <Field label="Points" help="Leave empty to use the category's points"><input className="input" name="points" inputMode="numeric" defaultValue={p?.points ?? ""} /></Field>
       <Field label="Category"><select className="input" name="categoryId" defaultValue={p?.categoryId ?? ""}><option value="">None</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name} ({fmtNum(c.points)} points)</option>)}</select></Field>
       <Field label="SKU (optional)"><input className="input" name="sku" maxLength={60} defaultValue={p?.sku ?? ""} /></Field>
-      <Field label="Minimum redeem amount in ₹ (optional)" help={`Customers who scan this product can redeem only from this amount. Leave empty to use the shop's minimum, ${fmtNum(merchant.minRedeemPoints)} points`}><input className="input" name="minRedeemRupees" inputMode="numeric" defaultValue={p?.minRedeemPaise ? p.minRedeemPaise / 100 : ""} /></Field>
+      <Field label="Minimum redeem amount in ₹ (optional)" help={`Customers who scan this product can redeem from this amount. If they scan several products, the lowest amount applies. Leave empty to use the shop's minimum, ${fmtNum(merchant.minRedeemPoints)} points`}><input className="input" name="minRedeemRupees" inputMode="numeric" defaultValue={p?.minRedeemPaise ? p.minRedeemPaise / 100 : ""} /></Field>
     </>
   );
   const grid = "grid gap-4 sm:grid-cols-2";
