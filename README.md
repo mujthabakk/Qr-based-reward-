@@ -1,4 +1,4 @@
-# ScanKitti
+# Scan It
 
 **Scan ചെയ്യൂ, Points നേടൂ.** QR sticker rewards for shops. A merchant puts one sticker on each product. The customer scans it with the phone camera, logs in with an OTP and gets points, then spends them at the counter with a one-time code, or asks from home for the money by UPI. A shop can pay UPI requests itself, or add money to a reward balance (after a super admin approves its KYC) and let the super admin send them from the Payouts page. With RazorpayX set up, the super admin accepts a request and the money is sent; without it, a person sends each one and marks it paid. Holding shops' money may need a licence or a licensed partner such as RazorpayX, so check before going live.
 
@@ -84,7 +84,7 @@ Create an empty **private** repository on GitHub, then:
 git init
 git add .
 git status        # check that .env is NOT in the list
-git commit -m "ScanKitti"
+git commit -m "Scan It"
 git branch -M main
 git remote add origin https://github.com/YOUR-NAME/scankitti.git
 git push -u origin main

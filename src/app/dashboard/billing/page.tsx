@@ -21,7 +21,7 @@ export default async function Billing() {
   return (
     <>
       <PageHead title="Billing" />
-      {!ready && <Notice>Online payment is not switched on yet. Contact ScanKitti support to change your plan.</Notice>}
+      {!ready && <Notice>Online payment is not switched on yet. Contact Scan It support to change your plan.</Notice>}
       <Section title={`${plan?.name} plan`} note={`${active ? "Active until" : "Ended on"} ${fmtDate(m.planEndsAt)}.`}>
         <dl className="grid gap-5 sm:grid-cols-3">
           {meters.map(([label, n, max]) => (

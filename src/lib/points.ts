@@ -68,7 +68,7 @@ export async function stickerPoints(qr: Priced) {
 
 export async function claimQr(token: string, customerId: string, device: Device) {
   const nonce = verifyQr(token);
-  if (!nonce) throw new AppError("qr_invalid", "This is not a genuine ScanKitti QR code.", 404);
+  if (!nonce) throw new AppError("qr_invalid", "This is not a genuine Scan It QR code.", 404);
 
   const qr = await db.qrCode.findUnique({ where: { nonce }, include: { merchant: true, product: { include: { category: true } } } });
   if (!qr || qr.status === "VOID") throw new AppError("qr_invalid", "This QR code is not valid.", 404);

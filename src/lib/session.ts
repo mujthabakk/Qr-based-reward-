@@ -94,7 +94,7 @@ export async function apiCustomer() {
 export async function apiMember() {
   const u = await getUser();
   if (!isMember(u)) throw denied();
-  if (u.merchant.status === "BLOCKED") throw new AppError("merchant_blocked", "This account is blocked. Contact ScanKitti support.", 403);
+  if (u.merchant.status === "BLOCKED") throw new AppError("merchant_blocked", "This account is blocked. Contact Scan It support.", 403);
   return u;
 }
 

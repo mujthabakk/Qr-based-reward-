@@ -364,7 +364,7 @@ model Redemption {
   upiId       String?
   /// UPI only: the bank's reference once paid, or the shop's reason for refusing
   note        String?
-  /// UPI only: set aside from the shop's balance, so ScanKitti sends the money instead of the shop
+  /// UPI only: set aside from the shop's balance, so Scan It sends the money instead of the shop
   fromBalance Boolean          @default(false)
   /// RazorpayX, see src/lib/razorpayx.ts. payoutStatus is null unless a payout is under way or done
   payoutStatus  String?

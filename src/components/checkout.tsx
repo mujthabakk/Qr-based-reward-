@@ -36,7 +36,7 @@ function useCheckout() {
       const Razorpay = await loadCheckout();
       const o = await api<Order>(action, input);
       new Razorpay({
-        key: o.keyId, order_id: o.orderId, amount: o.amount, currency: "INR", name: "ScanKitti", description: o.description,
+        key: o.keyId, order_id: o.orderId, amount: o.amount, currency: "INR", name: "Scan It", description: o.description,
         prefill: { email: o.email, contact: o.contact }, theme: { color: "#1f6bff" },
         modal: { ondismiss: () => setBusy(false) },
         handler: async (response: unknown) => {

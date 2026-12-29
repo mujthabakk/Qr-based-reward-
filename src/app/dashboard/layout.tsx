@@ -27,7 +27,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   return (
     <ConsoleShell items={items} home={owner ? "/dashboard" : "/dashboard/redeem"} who={`${m.name}, ${user.name}`} lang>
       {m.status === "BLOCKED" ? (
-        <Notice tone="bad"><strong>This account is blocked.</strong> {m.blockedReason} Customers cannot scan or redeem. Contact ScanKitti support.</Notice>
+        <Notice tone="bad"><strong>This account is blocked.</strong> {m.blockedReason} Customers cannot scan or redeem. Contact Scan It support.</Notice>
       ) : (
         <>
           {owner && left <= 0 && <Notice tone="bad">Your plan ended on {fmtDate(m.planEndsAt)}. Printed stickers still work, but you cannot add products or make new QR codes. <Link className="link" href="/dashboard/billing">Renew</Link></Notice>}

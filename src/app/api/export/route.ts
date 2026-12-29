@@ -9,7 +9,7 @@ export const GET = route(async (req) => {
   const q = z.object({ kind: z.enum(EXPORTS), format: z.enum(["csv", "xlsx"]), from: ymd.optional(), to: ymd.optional() })
     .parse(Object.fromEntries([...new URL(req.url).searchParams].filter(([, v]) => v)));
   const { header, rows } = await exportRows(merchantId, q.kind, q.from, q.to);
-  const name = `scankitti-${q.kind}.${q.format}`;
+  const name = `scan-it-${q.kind}.${q.format}`;
   if (q.format === "csv") return download(toCsv(header, rows), name, "text/csv; charset=utf-8");
 
   const data = [

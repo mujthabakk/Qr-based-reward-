@@ -28,7 +28,7 @@ export default async function MerchantPage({ params }: { params: Promise<{ id: s
           <ApiForm action={`/api/admin/merchants/${id}`} method="PATCH" extra={{ action: "block" }} submit="Block merchant"><Field label="Reason" help="The merchant sees this"><input className="input" name="reason" maxLength={200} required /></Field></ApiForm>
         )}
       </Section>
-      <Section title="KYC and bank" note={m.kyc ? `Sent on ${fmtDate(m.kyc.submittedAt)}. Check the PAN and bank account yourself; ScanKitti does not check them with the bank or tax office.` : undefined}>
+      <Section title="KYC and bank" note={m.kyc ? `Sent on ${fmtDate(m.kyc.submittedAt)}. Check the PAN and bank account yourself; Scan It does not check them with the bank or tax office.` : undefined}>
         {!m.kyc ? <p>The shop has not sent its details yet.</p> : (
           <>
             <p className="mb-4">{m.kyc.status === "VERIFIED" ? <Badge tone="ok">Approved</Badge> : m.kyc.status === "REJECTED" ? <Badge tone="bad">Sent back</Badge> : <Badge tone="info">Waiting for you</Badge>} {m.kyc.reason}</p>

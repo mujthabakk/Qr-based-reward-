@@ -13,7 +13,7 @@ export default async function Kyc() {
     <>
       <PageHead title="KYC and bank" />
       {k?.status === "VERIFIED" && <Notice tone="ok"><strong>Approved</strong> on {fmtDate(k.reviewedAt!)}. You can add money to your reward balance. Changing anything here sends it for approval again.</Notice>}
-      {k?.status === "SUBMITTED" && <Notice><strong>Sent for approval</strong> on {fmtDate(k.submittedAt)}. ScanKitti is checking your details.</Notice>}
+      {k?.status === "SUBMITTED" && <Notice><strong>Sent for approval</strong> on {fmtDate(k.submittedAt)}. Scan It is checking your details.</Notice>}
       {k?.status === "REJECTED" && <Notice tone="bad"><strong>Please fix this and send again:</strong> {k.reason}</Notice>}
       <ApiForm action="/api/kyc" submit="Send for approval" done="Sent" className="grid gap-0">
         <Section title="Business">
@@ -25,7 +25,7 @@ export default async function Kyc() {
             <div className="sm:col-span-2"><Field label="Address"><input className="input" name="address" required maxLength={300} defaultValue={k?.address} /></Field></div>
           </div>
         </Section>
-        <Section title="Bank account" note="Used to return any reward balance you do not use. ScanKitti never takes money from this account.">
+        <Section title="Bank account" note="Used to return any reward balance you do not use. Scan It never takes money from this account.">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Account holder"><input className="input" name="accountName" required maxLength={120} defaultValue={k?.accountName} /></Field>
             <Field label="IFSC"><input className="input uppercase" name="ifsc" required maxLength={15} autoComplete="off" defaultValue={k?.ifsc} /></Field>

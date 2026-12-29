@@ -18,7 +18,7 @@ const schema = z.object({
   WHATSAPP_BIRTHDAY_TEMPLATE: z.string().default("scankitti_birthday"),
   WHATSAPP_TEMPLATE_LANG: z.string().default("en"),
   RESEND_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().default("ScanKitti <noreply@example.com>"),
+  EMAIL_FROM: z.string().default("Scan It <noreply@example.com>"),
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),

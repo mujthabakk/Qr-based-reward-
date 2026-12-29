@@ -1,9 +1,15 @@
 import Link from "next/link";
+import { MARK } from "@/lib/brand";
 
 export function Logo({ dark = false, href = "/" }: { dark?: boolean; href?: string }) {
   return (
-    <Link href={href} className={`inline-block text-2xl font-extrabold tracking-tight ${dark ? "text-white" : "text-navy"}`}>
-      Scan<span className={dark ? "text-[#7fabff]" : "text-blue"}>Kitti</span>
+    <Link href={href} className={`inline-flex items-center gap-2 whitespace-nowrap text-2xl font-extrabold tracking-tight ${dark ? "text-white" : "text-navy"}`}>
+      <svg viewBox={`0 0 ${MARK.size} ${MARK.size}`} className="size-7 shrink-0" fill="currentColor" aria-hidden="true">
+        {MARK.eyes.map(([x, y]) => <path key={`${x},${y}`} d={MARK.eye} transform={`translate(${x} ${y})`} fillRule="evenodd" />)}
+        <circle cx="78" cy="78" r="23" className={dark ? "fill-[#7fabff]" : "fill-blue"} />
+        <path d={MARK.tick} fill="none" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" className={dark ? "stroke-navy" : "stroke-white"} />
+      </svg>
+      <span>Scan <span className={dark ? "text-[#7fabff]" : "text-blue"}>It</span></span>
     </Link>
   );
 }

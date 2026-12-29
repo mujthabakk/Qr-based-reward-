@@ -13,7 +13,7 @@ export const razorpayReady = () => isSet(env().RAZORPAY_KEY_ID) && isSet(env().R
 
 export async function createOrder(amountPaise: number, receipt: string, notes: Record<string, string>) {
   const e = env();
-  if (!razorpayReady()) throw new AppError("payments_off", "Online payment is not set up yet. Contact ScanKitti support.", 503);
+  if (!razorpayReady()) throw new AppError("payments_off", "Online payment is not set up yet. Contact Scan It support.", 503);
   const res = await fetch("https://api.razorpay.com/v1/orders", {
     method: "POST",
     headers: {

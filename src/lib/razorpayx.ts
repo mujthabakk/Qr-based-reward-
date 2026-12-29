@@ -112,7 +112,7 @@ export async function sendPayout(id: string, userId: string) {
     }
     await apply(await call<Payout>("payouts", {
       account_number: env().RAZORPAYX_ACCOUNT_NUMBER, fund_account_id: fund, amount: r.valuePaise, currency: "INR", mode: "UPI", purpose: "cashback",
-      queue_if_low_balance: true, reference_id: r.id, narration: `ScanKitti ${r.code}`, notes: { attempt: String(r.payoutAttempt) },
+      queue_if_low_balance: true, reference_id: r.id, narration: `Scan It ${r.code}`, notes: { attempt: String(r.payoutAttempt) },
     }, `${r.id}-${r.payoutAttempt}`));
   } catch (e) {
     if (!(e instanceof XError)) throw e;

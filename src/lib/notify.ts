@@ -68,10 +68,10 @@ export const sendBirthday = (phone: string, merchant: string, points: number) =>
   whatsapp(env().WHATSAPP_BIRTHDAY_TEMPLATE, phone, [merchant, String(points)]);
 
 export const sendWelcome = (to: string, name: string) =>
-  email("welcome", to, "Welcome to ScanKitti", `Hi ${name},\n\nYour ScanKitti account is ready. Add your first product and print your QR stickers here:\n${env().NEXT_PUBLIC_APP_URL}/dashboard\n\nScanKitti`);
+  email("welcome", to, "Welcome to Scan It", `Hi ${name},\n\nYour Scan It account is ready. Add your first product and print your QR stickers here:\n${env().NEXT_PUBLIC_APP_URL}/dashboard\n\nScan It`);
 
 export const sendPasswordReset = (to: string, link: string) =>
-  email("password_reset", to, "Reset your ScanKitti password", `Open this link within 1 hour to choose a new password:\n${link}\n\nIf you did not ask for this, ignore this email.`);
+  email("password_reset", to, "Reset your Scan It password", `Open this link within 1 hour to choose a new password:\n${link}\n\nIf you did not ask for this, ignore this email.`);
 
 export const sendPaymentReceipt = (to: string, plan: string, amount: string, until: string) =>
-  email("payment", to, `ScanKitti ${plan} plan is active`, `We received your payment of ${amount}. Your ${plan} plan is active until ${until}.\n\nScanKitti`);
+  email("payment", to, `Scan It ${plan} plan is active`, `We received your payment of ${amount}. Your ${plan} plan is active until ${until}.\n\nScan It`);

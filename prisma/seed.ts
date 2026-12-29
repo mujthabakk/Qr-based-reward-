@@ -30,7 +30,7 @@ async function demo() {
     const endsAt = new Date(now.getTime() + 365 * DAY);
     const m = await tx.merchant.create({
       data: {
-        name: "ScanKitti Demo Shop", phone: "+919000000000", city: "Kochi", planTier: "BASIC", planEndsAt: endsAt,
+        name: "Scan It Demo Shop", phone: "+919000000000", city: "Kochi", planTier: "BASIC", planEndsAt: endsAt,
         users: { create: { email, name: "Demo Owner", role: "OWNER", passwordHash, pinHash } },
         subscriptions: { create: { planTier: "BASIC", startsAt: now, endsAt } },
       },

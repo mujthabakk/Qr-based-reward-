@@ -22,7 +22,7 @@ export default async function Payouts() {
   return (
     <>
       <PageHead title="UPI requests" />
-      <Notice>Your reward balance is <strong>{fmtRupees(merchant.balancePaise)}</strong>. While it covers a request, ScanKitti sends the money for you. <Link className="link" href="/dashboard/balance">Add money</Link></Notice>
+      <Notice>Your reward balance is <strong>{fmtRupees(merchant.balancePaise)}</strong>. While it covers a request, Scan It sends the money for you. <Link className="link" href="/dashboard/balance">Add money</Link></Notice>
       <Section title={`Waiting for you (${fmtNum(total)})`} note="Your balance did not cover these. Pay from your own UPI app and press the paid button, or add money and pay from your balance. The customer's points are already taken.">
         {!waiting.length && <Empty>No one is waiting for you to pay.</Empty>}
         <ul className="grid gap-4">
@@ -38,7 +38,7 @@ export default async function Payouts() {
         <Section title="Other requests" note={demo ? "Demo mode: you can approve or reject here. Approving only marks the request as paid. No money is sent." : undefined}>
           <Table head={["Asked on", "Customer", "UPI ID", { label: "Points", right: true }, { label: "Value", right: true }, "Paid from", "Status", "Reference or reason", ...(demo ? [""] : [])]}>
             {rest.map((r) => (
-              <tr key={r.id}><td className="whitespace-nowrap">{fmtDateTime(r.createdAt)}</td><td>{r.wallet.customer.name ?? r.wallet.customer.phone}</td><td>{r.upiId}</td><td className="text-right tabular-nums">{fmtNum(r.points)}</td><td className="text-right tabular-nums">{fmtRupees(r.valuePaise)}</td><td>{r.fromBalance ? "Balance" : "Your UPI"}</td><td>{r.status === "COMPLETED" ? <Badge tone="ok">Paid</Badge> : r.status === "REJECTED" ? <Badge tone="bad">Refused</Badge> : <Badge tone="info">ScanKitti is sending</Badge>}</td><td>{r.note}</td>
+              <tr key={r.id}><td className="whitespace-nowrap">{fmtDateTime(r.createdAt)}</td><td>{r.wallet.customer.name ?? r.wallet.customer.phone}</td><td>{r.upiId}</td><td className="text-right tabular-nums">{fmtNum(r.points)}</td><td className="text-right tabular-nums">{fmtRupees(r.valuePaise)}</td><td>{r.fromBalance ? "Balance" : "Your UPI"}</td><td>{r.status === "COMPLETED" ? <Badge tone="ok">Paid</Badge> : r.status === "REJECTED" ? <Badge tone="bad">Refused</Badge> : <Badge tone="info">Scan It is sending</Badge>}</td><td>{r.note}</td>
                 {demo && <td>{r.status === "REQUESTED" && !r.payoutStatus && (
                   <span className="flex flex-wrap gap-2">
                     <ActionButton action={`/api/payouts/${r.id}`} method="PATCH" body={{ action: "paid", reference: "Demo" }} className="btn btn-primary btn-sm" confirm="Mark as paid?">Approve</ActionButton>

@@ -16,7 +16,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   if (!o.generated) {
     return (
       <>
-        <PageHead title="Welcome to ScanKitti" />
+        <PageHead title="Welcome to Scan It" />
         <Section title="Get your first sticker on a product">
           <ol className="grid list-decimal gap-3 pl-5">
             <li><Link className="link" href="/dashboard/settings">Set what points are worth</Link></li>
