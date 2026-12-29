@@ -8,14 +8,14 @@ const en = {
   how: [
     ["Stick", "Add your product, choose its points and print the QR stickers on A4 paper. Every unit gets its own code."],
     ["Scan", "The customer opens their phone camera, scans, and enters a phone number. Points arrive at once."],
-    ["Spend", "At your counter they show a 6-character code. Your staff check it, enter a PIN, and give the discount or cashback."],
+    ["Spend", "At your counter they show a 6-character code. Your staff check it, enter a PIN, and give the discount or cashback. Or they ask from home, and you send the money to their UPI."],
   ],
   safeTitle: "One sticker pays once",
   safe: [
     ["Codes that cannot be guessed", "Every code is random and signed. A made-up QR is refused."],
     ["Used means used", "After the first scan the sticker is closed for good, with the time, customer and phone recorded."],
     ["You hear about misuse", "You get an alert when a used sticker keeps being scanned, or one phone scans too many."],
-    ["A PIN at the counter", "Points leave a wallet only when your staff confirm with their own PIN."],
+    ["A PIN at the counter", "At the counter, points leave a wallet only when your staff confirm with their own PIN."],
   ],
   runTitle: "You run the rewards", run: ["Set points for each product or a whole category", "Decide what points are worth, the minimum to redeem and when they expire", "Double points for Onam, Vishu or Eid, and a gift on birthdays", "See scans, top products and top customers by day, week and month", "Download everything to Excel or CSV", "Malayalam and English for your customers"],
   priceTitle: "Pricing", priceNote: "Prices are for one year.", free: "Free", days: "{n} days", year: "a year", unlimited: "Unlimited", products: "products", qr: "QR codes a month", customers: "customers", choose: "Start with the trial",
@@ -41,14 +41,14 @@ const ml: typeof en = {
   how: [
     ["ഒട്ടിക്കൂ", "ഉൽപ്പന്നം ചേർത്ത് points നിശ്ചയിക്കൂ, A4 paper-ൽ QR stickers print എടുക്കൂ. ഓരോ എണ്ണത്തിനും സ്വന്തം code."],
     ["Scan ചെയ്യൂ", "Customer ഫോൺ camera തുറന്ന് scan ചെയ്ത് ഫോൺ നമ്പർ നൽകും. Points ഉടൻ കിട്ടും."],
-    ["ഉപയോഗിക്കൂ", "Counter-ൽ 6 അക്ഷരമുള്ള ഒരു code കാണിക്കും. Staff അത് നോക്കി PIN നൽകി discount അല്ലെങ്കിൽ cashback കൊടുക്കും."],
+    ["ഉപയോഗിക്കൂ", "Counter-ൽ 6 അക്ഷരമുള്ള ഒരു code കാണിക്കും. Staff അത് നോക്കി PIN നൽകി discount അല്ലെങ്കിൽ cashback കൊടുക്കും. വീട്ടിലിരുന്നും ആവശ്യപ്പെടാം, അപ്പോൾ നിങ്ങൾ UPI-ൽ പണം അയയ്ക്കും."],
   ],
   safeTitle: "ഒരു sticker-ന് ഒരു തവണ മാത്രം",
   safe: [
     ["ഊഹിക്കാൻ പറ്റാത്ത codes", "ഓരോ code-ഉം random ആണ്, digital ഒപ്പുമുണ്ട്. വ്യാജ QR സ്വീകരിക്കില്ല."],
     ["ഒരിക്കൽ ഉപയോഗിച്ചാൽ തീർന്നു", "ആദ്യ scan കഴിഞ്ഞാൽ sticker പിന്നെ പ്രവർത്തിക്കില്ല. സമയം, customer, ഫോൺ എന്നിവ രേഖപ്പെടുത്തും."],
     ["ദുരുപയോഗം അറിയാം", "ഉപയോഗിച്ച sticker വീണ്ടും വീണ്ടും scan ചെയ്താലോ ഒരു ഫോണിൽ നിന്ന് കുറേ scan വന്നാലോ alert കിട്ടും."],
-    ["Counter-ൽ PIN", "Staff സ്വന്തം PIN നൽകി ഉറപ്പാക്കിയാൽ മാത്രമേ points കുറയൂ."],
+    ["Counter-ൽ PIN", "Counter-ൽ staff സ്വന്തം PIN നൽകി ഉറപ്പാക്കിയാൽ മാത്രമേ points കുറയൂ."],
   ],
   runTitle: "Rewards നിങ്ങളുടെ നിയന്ത്രണത്തിൽ", run: ["ഓരോ ഉൽപ്പന്നത്തിനോ category-ക്കോ points നിശ്ചയിക്കാം", "Points-ന്റെ മൂല്യം, കുറഞ്ഞ പരിധി, കാലാവധി എന്നിവ തീരുമാനിക്കാം", "ഓണത്തിനും വിഷുവിനും പെരുന്നാളിനും ഇരട്ടി points, ജന്മദിനത്തിൽ സമ്മാനം", "ദിവസം, ആഴ്ച, മാസം തിരിച്ച് scans, മികച്ച ഉൽപ്പന്നങ്ങൾ, customers എന്നിവ കാണാം", "എല്ലാം Excel അല്ലെങ്കിൽ CSV ആയി എടുക്കാം", "Customers-ന് മലയാളത്തിലും English-ലും"],
   priceTitle: "നിരക്ക്", priceNote: "ഒരു വർഷത്തേക്കുള്ള നിരക്കാണ്.", free: "Free", days: "{n} ദിവസം", year: "ഒരു വർഷം", unlimited: "പരിധിയില്ലാതെ", products: "ഉൽപ്പന്നങ്ങൾ", qr: "QR codes മാസം", customers: "customers", choose: "Trial-ൽ തുടങ്ങൂ",

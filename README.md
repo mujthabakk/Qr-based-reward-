@@ -1,6 +1,6 @@
 # ScanKitti
 
-**Scan ചെയ്യൂ, Points നേടൂ.** QR sticker rewards for shops. A merchant puts one sticker on each product. The customer scans it with the phone camera, logs in with an OTP and gets points, then spends them at the counter with a one-time code.
+**Scan ചെയ്യൂ, Points നേടൂ.** QR sticker rewards for shops. A merchant puts one sticker on each product. The customer scans it with the phone camera, logs in with an OTP and gets points, then spends them at the counter with a one-time code, or asks from home for the money by UPI. A shop can pay UPI requests itself, or add money to a reward balance (after a super admin approves its KYC) and let the super admin send them from the Payouts page. No UPI transfer is automatic: a person sends each one and marks it paid. Holding shops' money may need a licence or a licensed partner such as RazorpayX, so check before going live.
 
 Next.js 16, React 19, Tailwind CSS 4, PostgreSQL, Prisma 7. The customer pages, landing page and counter screen are in Malayalam and English. The rest of the merchant dashboard and the admin panel are in English.
 

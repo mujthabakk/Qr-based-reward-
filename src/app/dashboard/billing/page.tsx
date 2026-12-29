@@ -1,10 +1,10 @@
+import { PayButton } from "@/components/checkout";
 import { Badge, Notice, PageHead, Section, Table } from "@/components/ui";
 import { db } from "@/lib/db";
 import { fmtDate, fmtNum, fmtRupees } from "@/lib/format";
 import { usage } from "@/lib/plans";
 import { razorpayReady } from "@/lib/razorpay";
 import { pageOwner } from "@/lib/session";
-import { PayButton } from "./pay";
 
 const cap = (n: number | null) => (n === null ? "Unlimited" : fmtNum(n));
 
@@ -12,7 +12,7 @@ export default async function Billing() {
   const { merchantId, merchant: m } = await pageOwner();
   const [plans, u, payments] = await Promise.all([
     db.plan.findMany({ orderBy: { pricePaise: "asc" } }), usage(merchantId),
-    db.payment.findMany({ where: { merchantId, status: "PAID" }, orderBy: { createdAt: "desc" } }),
+    db.payment.findMany({ where: { merchantId, status: "PAID", planTier: { not: null } }, orderBy: { createdAt: "desc" } }),
   ]);
   const plan = plans.find((p) => p.tier === m.planTier);
   const active = m.planEndsAt > new Date();

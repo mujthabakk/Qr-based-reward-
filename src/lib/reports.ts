@@ -26,7 +26,7 @@ export async function series(merchantId: string, period: Period): Promise<Point[
     ), p AS (
       SELECT ${bucket(`e."createdAt"`)} AS t,
         sum(e."points") FILTER (WHERE e."type" IN ('EARN','BONUS')) AS issued,
-        -sum(e."points") FILTER (WHERE e."type" = 'REDEEM') AS redeemed
+        greatest(-sum(e."points") FILTER (WHERE e."type" IN ('REDEEM','REFUND')), 0) AS redeemed
       FROM "PointsEntry" e JOIN "Wallet" w ON w."id" = e."walletId"
       WHERE w."merchantId" = ${merchantId} GROUP BY 1
     )
@@ -55,7 +55,7 @@ export async function overview(merchantId: string) {
   const p = (t: string) => Math.abs(points.find((r) => r.type === t)?._sum.points ?? 0);
   return {
     generated: n("UNUSED") + n("USED") + n("VOID"), scanned: n("USED"), pending: n("UNUSED"),
-    issued: p("EARN") + p("BONUS"), redeemed: p("REDEEM"), topProducts, topCustomers,
+    issued: p("EARN") + p("BONUS"), redeemed: p("REDEEM") - p("REFUND"), topProducts, topCustomers,
   };
 }
 
@@ -74,8 +74,8 @@ export async function exportRows(merchantId: string, kind: ExportKind, from?: st
       where: { merchantId, status: "COMPLETED", completedAt: range }, include: { wallet: { include: { customer: true } }, staff: true }, orderBy: { completedAt: "desc" },
     });
     return {
-      header: ["Date", "Phone", "Name", "Type", "Points", "Value (Rs)", "Staff"],
-      rows: rows.map((r) => [r.completedAt, r.wallet.customer.phone, r.wallet.customer.name, r.kind, r.points, r.valuePaise / 100, r.staff?.name ?? null]),
+      header: ["Date", "Phone", "Name", "Type", "Points", "Value (Rs)", "Staff", "UPI ID", "UPI reference"],
+      rows: rows.map((r) => [r.completedAt, r.wallet.customer.phone, r.wallet.customer.name, r.kind, r.points, r.valuePaise / 100, r.staff?.name ?? null, r.upiId, r.note]),
     };
   }
   const rows = await db.qrCode.findMany({

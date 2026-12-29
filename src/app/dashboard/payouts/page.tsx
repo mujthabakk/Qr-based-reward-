@@ -1,0 +1,46 @@
+import Link from "next/link";
+import { ActionButton } from "@/components/forms";
+import { PayoutCard } from "@/components/payout-card";
+import { Badge, Empty, Notice, PageHead, Section, Table } from "@/components/ui";
+import { db } from "@/lib/db";
+import { fmtDateTime, fmtNum, fmtRupees } from "@/lib/format";
+import { pageOwner } from "@/lib/session";
+
+const SHOWN = 20;
+
+export default async function Payouts() {
+  const { merchantId, merchant } = await pageOwner();
+  const include = { merchant: true, wallet: { include: { customer: true } } } as const;
+  const mine = { merchantId, status: "REQUESTED", fromBalance: false } as const;
+  const [waiting, total, rest] = await Promise.all([
+    db.redemption.findMany({ where: mine, include, orderBy: { createdAt: "asc" }, take: SHOWN }),
+    db.redemption.count({ where: mine }),
+    db.redemption.findMany({ where: { merchantId, kind: "UPI", OR: [{ status: { not: "REQUESTED" } }, { fromBalance: true }] }, include, orderBy: { createdAt: "desc" }, take: 30 }),
+  ]);
+  return (
+    <>
+      <PageHead title="UPI requests" />
+      <Notice>Your reward balance is <strong>{fmtRupees(merchant.balancePaise)}</strong>. While it covers a request, ScanKitti sends the money for you. <Link className="link" href="/dashboard/balance">Add money</Link></Notice>
+      <Section title={`Waiting for you (${fmtNum(total)})`} note="Your balance did not cover these. Pay from your own UPI app and press the paid button, or add money and pay from your balance. The customer's points are already taken.">
+        {!waiting.length && <Empty>No one is waiting for you to pay.</Empty>}
+        <ul className="grid gap-4">
+          {waiting.map((r) => (
+            <PayoutCard key={r.id} r={r} action={`/api/payouts/${r.id}`}>
+              {merchant.balancePaise >= r.valuePaise && <ActionButton action={`/api/payouts/${r.id}/fund`} className="btn btn-plain" confirm={`Use ${fmtRupees(r.valuePaise)} of your balance?`}>Pay from my balance</ActionButton>}
+            </PayoutCard>
+          ))}
+        </ul>
+        {total > waiting.length && <p className="mt-4 text-sm text-muted">Showing the oldest {waiting.length}. The rest appear as you finish these.</p>}
+      </Section>
+      {rest.length > 0 && (
+        <Section title="Other requests">
+          <Table head={["Asked on", "Customer", "UPI ID", { label: "Points", right: true }, { label: "Value", right: true }, "Paid from", "Status", "Reference or reason"]}>
+            {rest.map((r) => (
+              <tr key={r.id}><td className="whitespace-nowrap">{fmtDateTime(r.createdAt)}</td><td>{r.wallet.customer.name ?? r.wallet.customer.phone}</td><td>{r.upiId}</td><td className="text-right tabular-nums">{fmtNum(r.points)}</td><td className="text-right tabular-nums">{fmtRupees(r.valuePaise)}</td><td>{r.fromBalance ? "Balance" : "Your UPI"}</td><td>{r.status === "COMPLETED" ? <Badge tone="ok">Paid</Badge> : r.status === "REJECTED" ? <Badge tone="bad">Refused</Badge> : <Badge tone="info">ScanKitti is sending</Badge>}</td><td>{r.note}</td></tr>
+            ))}
+          </Table>
+        </Section>
+      )}
+    </>
+  );
+}

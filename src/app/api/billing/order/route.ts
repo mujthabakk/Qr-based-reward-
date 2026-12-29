@@ -11,5 +11,5 @@ export const POST = route(async (req) => {
   const plan = await db.plan.findUniqueOrThrow({ where: { tier } });
   const order = await createOrder(plan.pricePaise, `sk_${Date.now()}`, { merchantId: user.merchantId, tier });
   await db.payment.create({ data: { merchantId: user.merchantId, planTier: tier, amountPaise: plan.pricePaise, razorpayOrderId: order.id } });
-  return { orderId: order.id, amount: plan.pricePaise, keyId: env().RAZORPAY_KEY_ID, plan: plan.name, email: user.email, contact: user.merchant.phone };
+  return { orderId: order.id, amount: plan.pricePaise, keyId: env().RAZORPAY_KEY_ID, description: `${plan.name} plan, 1 year`, email: user.email, contact: user.merchant.phone };
 });

@@ -43,6 +43,8 @@ enum PointsType {
   BONUS
   REDEEM
   EXPIRE
+  /// Points given back when a UPI request is refused
+  REFUND
 }
 
 enum RedemptionStatus {
@@ -50,17 +52,39 @@ enum RedemptionStatus {
   COMPLETED
   CANCELLED
   EXPIRED
+  /// UPI only: points are already taken, the shop has yet to send the money
+  REQUESTED
+  REJECTED
 }
 
 enum RedemptionKind {
   DISCOUNT
   CASHBACK
+  /// Asked for from home and sent by the shop to the customer's UPI ID
+  UPI
 }
 
 enum CampaignType {
   MULTIPLIER
   FLAT_BONUS
   BIRTHDAY
+}
+
+enum KycStatus {
+  SUBMITTED
+  VERIFIED
+  REJECTED
+}
+
+enum BalanceType {
+  /// Paid in by the shop
+  TOPUP
+  /// Set aside for a customer's UPI request
+  PAYOUT
+  /// Put back because the request was refused
+  REVERSAL
+  /// Sent back to the shop's bank account
+  RETURN
 }
 
 enum PaymentStatus {
@@ -101,6 +125,8 @@ model Merchant {
   minRedeemPoints  Int            @default(1000)
   /// null: points never expire
   pointsExpiryDays Int?           @default(365)
+  /// Reward money the shop has paid in, less what is spent or set aside. Always the sum of its BalanceEntry rows
+  balancePaise     Int            @default(0)
   createdAt        DateTime       @default(now())
 
   users         User[]
@@ -114,6 +140,8 @@ model Merchant {
   subscriptions Subscription[]
   payments      Payment[]
   alerts        FraudAlert[]
+  balance       BalanceEntry[]
+  kyc           MerchantKyc?
 }
 
 /// Super admins, merchant owners and counter staff.
@@ -329,6 +357,11 @@ model Redemption {
   expiresAt   DateTime
   completedAt DateTime?
   staffId     String?
+  upiId       String?
+  /// UPI only: the bank's reference once paid, or the shop's reason for refusing
+  note        String?
+  /// UPI only: set aside from the shop's balance, so ScanKitti sends the money instead of the shop
+  fromBalance Boolean          @default(false)
   createdAt   DateTime         @default(now())
   merchant    Merchant         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
   wallet      Wallet           @relation(fields: [walletId], references: [id], onDelete: Cascade)
@@ -338,6 +371,7 @@ model Redemption {
   @@unique([merchantId, code])
   @@index([walletId, status])
   @@index([merchantId, completedAt])
+  @@index([merchantId, status])
 }
 
 model Campaign {
@@ -379,7 +413,8 @@ model Subscription {
 model Payment {
   id                String        @id @default(cuid())
   merchantId        String
-  planTier          PlanTier
+  /// null: money added to the shop's reward balance
+  planTier          PlanTier?
   amountPaise       Int
   status            PaymentStatus @default(CREATED)
   razorpayOrderId   String        @unique
@@ -390,6 +425,43 @@ model Payment {
   subscription      Subscription?
 
   @@index([merchantId, createdAt])
+}
+
+/// Append-only; every change to Merchant.balancePaise has a row here.
+model BalanceEntry {
+  id          String      @id @default(cuid())
+  merchantId  String
+  type        BalanceType
+  amountPaise Int
+  label       String
+  /// Stops the same change being applied twice
+  dedupeKey   String?     @unique
+  createdAt   DateTime    @default(now())
+  merchant    Merchant    @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, createdAt])
+}
+
+/// Business and bank details. PAN and account number are encrypted; only a super admin can read them back.
+model MerchantKyc {
+  merchantId    String    @id
+  legalName     String
+  businessType  String
+  address       String
+  gstin         String?
+  panSealed     String
+  panEnd        String
+  accountName   String
+  accountSealed String
+  accountEnd    String
+  ifsc          String
+  status        KycStatus @default(SUBMITTED)
+  reason        String?
+  submittedAt   DateTime  @default(now())
+  reviewedAt    DateTime?
+  merchant      Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([status])
 }
 
 model FraudAlert {

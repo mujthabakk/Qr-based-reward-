@@ -1,5 +1,6 @@
 import "server-only";
-import type { Campaign, RedemptionKind } from "@/generated/prisma/client";
+import type { Campaign, Redemption, RedemptionKind } from "@/generated/prisma/client";
+import { addToBalance, setAside } from "./balance";
 import { REDEMPTION_CODE_MINUTES } from "./constants";
 import { newRedemptionCode, verifyQr } from "./crypto";
 import { db, type Tx } from "./db";
@@ -13,7 +14,7 @@ async function lockWallet(tx: Tx, walletId: string) {
   await tx.$queryRaw`SELECT 1 FROM "Wallet" WHERE "id" = ${walletId} FOR UPDATE`;
 }
 
-type Credit = { type: "EARN" | "BONUS"; points: number; label: string; campaignId?: string; dedupeKey: string };
+type Credit = { type: "EARN" | "BONUS" | "REFUND"; points: number; label: string; campaignId?: string; redemptionId?: string; dedupeKey: string };
 
 async function credit(tx: Tx, walletId: string, expiryDays: number | null, credits: Credit[]) {
   const expiresAt = expiryDays ? addDays(new Date(), expiryDays) : null;
@@ -99,34 +100,93 @@ export async function claimQr(token: string, customerId: string, device: Device)
   return { merchantId: qr.merchantId, merchantName: qr.merchant.name, base, bonuses, total, balance: wallet.balance, valuePaise: pointsToPaise(wallet.balance, qr.merchant) };
 }
 
-export async function createRedemption(customerId: string, merchantId: string, points: number, kind: RedemptionKind) {
-  return db.$transaction(async (tx) => {
-    const found = await tx.wallet.findUnique({ where: { customerId_merchantId: { customerId, merchantId } }, include: { merchant: true } });
-    if (!found) throw new AppError("no_wallet", "You have no points with this shop.", 404);
-    const m = found.merchant;
-    if (m.status === "BLOCKED") throw new AppError("shop_unavailable", "This shop is not accepting redemptions right now.", 403);
-    await lockWallet(tx, found.id);
-    await expireLocked(tx, found.id);
-    const { balance } = await tx.wallet.findUniqueOrThrow({ where: { id: found.id } });
-    if (points < m.minRedeemPoints) throw new AppError("below_minimum", `Redeem at least ${m.minRedeemPoints} points.`);
-    if (points > balance) throw new AppError("not_enough_points", "You do not have that many points.");
-    const valuePaise = pointsToPaise(points, m);
-    if (valuePaise < 1) throw new AppError("below_minimum", "Those points are not worth anything yet.");
+/** Locks the wallet, checks the points can be spent, and drops any counter code still open on it. */
+async function openRedemption(tx: Tx, customerId: string, merchantId: string, points: number) {
+  const found = await tx.wallet.findUnique({ where: { customerId_merchantId: { customerId, merchantId } }, include: { merchant: true } });
+  if (!found) throw new AppError("no_wallet", "You have no points with this shop.", 404);
+  const m = found.merchant;
+  if (m.status === "BLOCKED") throw new AppError("shop_unavailable", "This shop is not accepting redemptions right now.", 403);
+  await lockWallet(tx, found.id);
+  await expireLocked(tx, found.id);
+  const { balance } = await tx.wallet.findUniqueOrThrow({ where: { id: found.id } });
+  if (points < m.minRedeemPoints) throw new AppError("below_minimum", `Redeem at least ${m.minRedeemPoints} points.`);
+  if (points > balance) throw new AppError("not_enough_points", "You do not have that many points.");
+  const valuePaise = pointsToPaise(points, m);
+  if (valuePaise < 1) throw new AppError("below_minimum", "Those points are not worth anything yet.");
 
-    // One live code per wallet, so a balance can never back two codes.
-    await tx.redemption.updateMany({ where: { walletId: found.id, status: "PENDING" }, data: { status: "CANCELLED" } });
+  // One live code per wallet, so a balance can never back two codes.
+  await tx.redemption.updateMany({ where: { walletId: found.id, status: "PENDING" }, data: { status: "CANCELLED" } });
+  return { walletId: found.id, valuePaise };
+}
+
+/** Takes points out, soonest expiry first. Caller must hold the wallet lock. */
+async function spendLocked(tx: Tx, r: Pick<Redemption, "id" | "walletId" | "points" | "kind">) {
+  const lots = await tx.pointsEntry.findMany({
+    where: { walletId: r.walletId, remaining: { gt: 0 } },
+    orderBy: [{ expiresAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
+  });
+  let left = r.points;
+  for (const lot of lots) {
+    if (!left) break;
+    const take = Math.min(left, lot.remaining);
+    await tx.pointsEntry.update({ where: { id: lot.id }, data: { remaining: { decrement: take } } });
+    left -= take;
+  }
+  // Throwing rolls the whole transaction back, so the code stays unused.
+  if (left) throw new AppError("not_enough_points", "The customer no longer has enough points.", 409);
+
+  await tx.pointsEntry.create({ data: { walletId: r.walletId, type: "REDEEM", points: -r.points, label: r.kind.toLowerCase(), redemptionId: r.id } });
+  return tx.wallet.update({ where: { id: r.walletId }, data: { balance: { decrement: r.points } } });
+}
+
+export async function createRedemption(customerId: string, merchantId: string, points: number, kind: Exclude<RedemptionKind, "UPI">) {
+  return db.$transaction(async (tx) => {
+    const w = await openRedemption(tx, customerId, merchantId, points);
     return tx.redemption.create({
-      data: {
-        merchantId, walletId: found.id, kind, points, valuePaise, code: newRedemptionCode(),
-        expiresAt: new Date(Date.now() + REDEMPTION_CODE_MINUTES * 60_000),
-      },
+      data: { merchantId, ...w, kind, points, code: newRedemptionCode(), expiresAt: new Date(Date.now() + REDEMPTION_CODE_MINUTES * 60_000) },
     });
+  });
+}
+
+/** Redeem from home. Points leave the wallet now, so they cannot also be spent at the counter while the shop pays. */
+export async function requestUpi(customerId: string, merchantId: string, points: number, upiId: string) {
+  return db.$transaction(async (tx) => {
+    const w = await openRedemption(tx, customerId, merchantId, points);
+    if (w.valuePaise < 100) throw new AppError("upi_too_small", "UPI can only send ₹1 or more.");
+    const r = await tx.redemption.create({
+      // The code is only a payment note here; the counter refuses it. Requests do not expire.
+      data: { merchantId, ...w, kind: "UPI", status: "REQUESTED", points, upiId, code: newRedemptionCode(), expiresAt: new Date() },
+    });
+    await spendLocked(tx, r);
+    // With too little balance the shop still sees the request and can pay it directly.
+    await setAside(tx, r);
+    return r;
+  });
+}
+
+/**
+ * Marks a UPI request paid, or refuses it and gives the points back. Only the first answer counts.
+ * The shop answers requests it pays itself; a super admin (no merchantId) answers those paid from a shop's balance.
+ */
+export async function settleUpi(by: { userId: string; merchantId?: string }, id: string, result: "PAID" | "REJECTED", note: string | null) {
+  return db.$transaction(async (tx) => {
+    const { count } = await tx.redemption.updateMany({
+      where: { id, kind: "UPI", status: "REQUESTED", ...(by.merchantId ? { merchantId: by.merchantId, fromBalance: false } : { fromBalance: true }) },
+      data: { status: result === "PAID" ? "COMPLETED" : "REJECTED", completedAt: new Date(), staffId: by.userId, note },
+    });
+    if (!count) throw new AppError("already_settled", "This request has already been answered. Refresh the page.", 409);
+    const r = await tx.redemption.findUniqueOrThrow({ where: { id }, include: { merchant: true } });
+    if (result === "PAID") return r;
+    await lockWallet(tx, r.walletId);
+    await credit(tx, r.walletId, r.merchant.pointsExpiryDays, [{ type: "REFUND", points: r.points, label: "refund", redemptionId: r.id, dedupeKey: `refund:${r.id}` }]);
+    if (r.fromBalance) await addToBalance(tx, r.merchantId, { type: "REVERSAL", amountPaise: r.valuePaise, label: `UPI ${r.code} not sent`, dedupeKey: `reversal:${r.id}` });
+    return r;
   });
 }
 
 export async function findRedemption(merchantId: string, code: string) {
   const r = await db.redemption.findUnique({ where: { merchantId_code: { merchantId, code } }, include: { wallet: { include: { customer: true } } } });
-  if (!r || r.status === "CANCELLED") throw new AppError("code_invalid", "No such code. Check it with the customer.", 404);
+  if (!r || r.kind === "UPI" || r.status === "CANCELLED") throw new AppError("code_invalid", "No such code. Check it with the customer.", 404);
   if (r.status === "COMPLETED") throw new AppError("code_used", "This code has already been used.", 409);
   if (r.status === "EXPIRED" || r.expiresAt <= new Date()) throw new AppError("code_expired", "This code has expired. Ask the customer to create a new one.", 410);
   return r;
@@ -144,24 +204,7 @@ export async function completeRedemption(merchantId: string, staffId: string, co
 
     await lockWallet(tx, r.walletId);
     await expireLocked(tx, r.walletId);
-    const lots = await tx.pointsEntry.findMany({
-      where: { walletId: r.walletId, remaining: { gt: 0 } },
-      orderBy: [{ expiresAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }],
-    });
-    let left = r.points;
-    for (const lot of lots) {
-      if (!left) break;
-      const take = Math.min(left, lot.remaining);
-      await tx.pointsEntry.update({ where: { id: lot.id }, data: { remaining: { decrement: take } } });
-      left -= take;
-    }
-    // Throwing rolls the whole transaction back, so the code stays unused.
-    if (left) throw new AppError("not_enough_points", "The customer no longer has enough points.", 409);
-
-    await tx.pointsEntry.create({
-      data: { walletId: r.walletId, type: "REDEEM", points: -r.points, label: r.kind === "DISCOUNT" ? "discount" : "cashback", redemptionId: r.id },
-    });
-    const w = await tx.wallet.update({ where: { id: r.walletId }, data: { balance: { decrement: r.points } } });
+    const w = await spendLocked(tx, r);
     return { points: r.points, valuePaise: r.valuePaise, kind: r.kind, balance: w.balance };
   });
 }

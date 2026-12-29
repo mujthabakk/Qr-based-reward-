@@ -7,7 +7,7 @@ import { fmtDate, fmtNum, fmtRupees, pointsToPaise } from "@/lib/format";
 import { getT } from "@/lib/lang";
 import { expireWallet } from "@/lib/points";
 import { pageCustomer } from "@/lib/session";
-import { LiveCode, RedeemForm } from "./redeem";
+import { AutoRefresh, LiveCode, RedeemForm } from "./redeem";
 
 export const metadata: Metadata = { title: "Wallet" };
 
@@ -19,17 +19,18 @@ export default async function WalletPage({ params }: { params: Promise<{ merchan
   const found = await db.wallet.findUnique({ where: key, select: { id: true } });
   if (!found) notFound();
   await expireWallet(found.id);
-  const [wallet, entries, latest, expiring] = await Promise.all([
+  const [wallet, entries, latest, expiring, upi] = await Promise.all([
     db.wallet.findUniqueOrThrow({ where: key, include: { merchant: true } }),
     db.pointsEntry.findMany({ where: { walletId: found.id }, orderBy: { createdAt: "desc" }, take: 100 }),
-    db.redemption.findFirst({ where: { walletId: found.id }, orderBy: { createdAt: "desc" } }),
+    db.redemption.findFirst({ where: { walletId: found.id, kind: { not: "UPI" } }, orderBy: { createdAt: "desc" } }),
     db.pointsEntry.findFirst({ where: { walletId: found.id, remaining: { gt: 0 }, expiresAt: { not: null } }, orderBy: { expiresAt: "asc" } }),
+    db.redemption.findMany({ where: { walletId: found.id, kind: "UPI" }, orderBy: { createdAt: "desc" }, take: 5 }),
   ]);
   const m = wallet.merchant;
   const live = latest?.status === "PENDING" && latest.expiresAt > new Date();
   const justDone = latest?.status === "COMPLETED" && Date.now() - latest.completedAt!.getTime() < 10 * 60_000;
   const label = (e: (typeof entries)[number]) =>
-    e.type === "EXPIRE" ? t("h_expired") : e.type === "REDEEM" ? t(e.label === "cashback" ? "h_cashback" : "h_discount") : e.label;
+    e.type === "EXPIRE" ? t("h_expired") : e.type === "REFUND" ? t("h_refund") : e.type === "REDEEM" ? t(e.label === "upi" ? "h_upi" : e.label === "cashback" ? "h_cashback" : "h_discount") : e.label;
 
   return (
     <CustomerShell nav>
@@ -59,6 +60,24 @@ export default async function WalletPage({ params }: { params: Promise<{ merchan
           </>
         )}
       </section>
+
+      {upi.length > 0 && (
+        <section className="card mt-4 p-6">
+          <h2 className="text-xl">{t("upi_title")}</h2>
+          {upi.some((r) => r.status === "REQUESTED") && <AutoRefresh />}
+          <ul className="mt-2 divide-y divide-line">
+            {upi.map((r) => (
+              <li key={r.id} className="py-3">
+                <p className="flex flex-wrap items-baseline justify-between gap-x-4"><span className="text-lg font-bold">{fmtRupees(r.valuePaise)}</span><span className="min-w-0 break-all text-muted">{r.upiId}</span></p>
+                <p className={r.status === "COMPLETED" ? "font-semibold text-ok" : r.status === "REJECTED" ? "text-bad" : "text-muted"}>
+                  {r.status === "COMPLETED" ? t("upi_paid", { date: fmtDate(r.completedAt!) }) : r.status === "REJECTED" ? t("upi_rejected", { n: fmtNum(r.points) }) : t("upi_wait")}
+                </p>
+                {r.note && <p className="break-words text-sm text-muted">{r.status === "COMPLETED" ? t("upi_ref", { ref: r.note }) : r.note}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="mt-8">
         <h2 className="text-xl">{t("history")}</h2>

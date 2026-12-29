@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import { safeEqual } from "./crypto";
 import { db } from "./db";
+import { addToBalance } from "./balance";
 import { env, isSet } from "./env";
 import { AppError } from "./errors";
 import { fmtDate, fmtRupees } from "./format";
@@ -37,7 +38,7 @@ export const checkoutSignatureOk = (orderId: string, paymentId: string, signatur
 export const webhookSignatureOk = (raw: string, signature: string) =>
   isSet(env().RAZORPAY_WEBHOOK_SECRET) && safeEqual(signature, hmac(env().RAZORPAY_WEBHOOK_SECRET!, raw));
 
-/** Both the browser callback and the webhook call this; whichever arrives first activates the plan, once. */
+/** Both the browser callback and the webhook call this; whichever arrives first activates the plan or adds the money, once. */
 export async function markPaid(orderId: string, paymentId: string) {
   const done = await db.$transaction(async (tx) => {
     const { count } = await tx.payment.updateMany({
@@ -46,13 +47,17 @@ export async function markPaid(orderId: string, paymentId: string) {
     });
     if (!count) return null;
     const payment = await tx.payment.findUniqueOrThrow({ where: { razorpayOrderId: orderId }, include: { merchant: true } });
+    if (!payment.planTier) {
+      await addToBalance(tx, payment.merchantId, { type: "TOPUP", amountPaise: payment.amountPaise, label: `Added online, ${paymentId}`, dedupeKey: `topup:${payment.id}` });
+      return null;
+    }
     const merchant = await activatePlan(tx, payment.merchant, payment.planTier, payment.id);
     return { payment, merchant };
   });
   if (!done) return;
   const [owner, plan] = await Promise.all([
     db.user.findFirst({ where: { merchantId: done.merchant.id, role: "OWNER" } }),
-    db.plan.findUnique({ where: { tier: done.payment.planTier } }),
+    db.plan.findUnique({ where: { tier: done.payment.planTier! } }),
   ]);
   if (owner && plan) await sendPaymentReceipt(owner.email, plan.name, fmtRupees(done.payment.amountPaise), fmtDate(done.merchant.planEndsAt));
 }

@@ -1,9 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { signQr, newNonce, verifyQr } from "@/lib/crypto";
+import { fundRequest } from "@/lib/balance";
+import { newNonce, seal, signQr, unseal, verifyQr } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { recordScan } from "@/lib/fraud";
-import { awardBirthdays, campaignBonuses, claimQr, completeRedemption, createRedemption, expireWallet } from "@/lib/points";
+import { awardBirthdays, campaignBonuses, claimQr, completeRedemption, createRedemption, expireWallet, requestUpi, settleUpi } from "@/lib/points";
+import { kycInput } from "@/lib/kyc-input";
+import { markPaid } from "@/lib/razorpay";
+import { overview, series } from "@/lib/reports";
 import { addDays } from "@/lib/time";
+import { UPI_ID, upiLink } from "@/lib/upi";
 import { customer, device, ledgerAgrees, outcomes, shop, walletOf } from "./helpers";
 
 describe("QR signature", () => {
@@ -19,6 +25,12 @@ describe("QR signature", () => {
     expect(verifyQr(token + "x")).toBeNull();
   });
 });
+
+const funded = async (stickers = 3, over = {}) => {
+  const s = await shop(over); const c = await customer();
+  for (let i = 0; i < stickers; i++) await claimQr((await s.sticker()).token, c.id, device());
+  return { ...s, c, m: s.merchant.id };
+};
 
 describe("claiming a sticker", () => {
   it("credits points and records who, when and from which device", async () => {
@@ -80,11 +92,6 @@ describe("claiming a sticker", () => {
 });
 
 describe("redeeming", () => {
-  const funded = async (stickers = 3, over = {}) => {
-    const s = await shop(over); const c = await customer();
-    for (let i = 0; i < stickers; i++) await claimQr((await s.sticker()).token, c.id, device());
-    return { ...s, c, m: s.merchant.id };
-  };
 
   it("enforces the minimum and the balance", async () => {
     const f = await funded();
@@ -131,6 +138,129 @@ describe("redeeming", () => {
     await db.pointsEntry.updateMany({ where: { wallet: { customerId: f.c.id } }, data: { expiresAt: new Date(Date.now() - 1) } });
     await expect(completeRedemption(f.m, f.staff.id, r.code)).rejects.toMatchObject({ code: "not_enough_points" });
     expect((await db.redemption.findUniqueOrThrow({ where: { id: r.id } })).status).toBe("PENDING");
+  });
+});
+
+describe("redeeming to UPI", () => {
+  const ID = "asha@okaxis";
+
+  it("takes the points at once, so parallel requests and counter codes cannot spend them twice", async () => {
+    const f = await funded();
+    const code = await createRedemption(f.c.id, f.m, 1000, "DISCOUNT");
+    const out = await outcomes(Array.from({ length: 6 }, () => requestUpi(f.c.id, f.m, 1000, ID)));
+    expect(out.ok).toBe(1);
+    expect((await walletOf(f.c.id, f.m)).balance).toBe(500);
+    expect(await ledgerAgrees(f.c.id, f.m)).toBe(true);
+    await expect(completeRedemption(f.m, f.staff.id, code.code)).rejects.toMatchObject({ code: "code_invalid" });
+  });
+
+  it("is refused at the counter, and below the minimum", async () => {
+    const f = await funded();
+    await expect(requestUpi(f.c.id, f.m, 999, ID)).rejects.toMatchObject({ code: "below_minimum" });
+    const r = await requestUpi(f.c.id, f.m, 1000, ID);
+    await expect(completeRedemption(f.m, f.staff.id, r.code)).rejects.toMatchObject({ code: "code_invalid" });
+  });
+
+  it("accepts one answer only, and only from the same shop", async () => {
+    const f = await funded(); const other = await shop();
+    const r = await requestUpi(f.c.id, f.m, 1000, ID);
+    await expect(settleUpi({ userId: other.staff.id, merchantId: other.merchant.id }, r.id, "REJECTED", "x")).rejects.toMatchObject({ code: "already_settled" });
+    await settleUpi({ userId: f.staff.id, merchantId: f.m }, r.id, "PAID", "123456789012");
+    await expect(settleUpi({ userId: f.staff.id, merchantId: f.m }, r.id, "REJECTED", "x")).rejects.toMatchObject({ code: "already_settled" });
+    expect(await db.redemption.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ status: "COMPLETED", note: "123456789012", valuePaise: 10_000 });
+    expect((await walletOf(f.c.id, f.m)).balance).toBe(500);
+  });
+
+  it("returns the points once when refused, and does not count them as redeemed", async () => {
+    const f = await funded();
+    const r = await requestUpi(f.c.id, f.m, 1000, ID);
+    expect((await overview(f.m)).redeemed).toBe(1000);
+    const out = await outcomes(Array.from({ length: 5 }, () => settleUpi({ userId: f.staff.id, merchantId: f.m }, r.id, "REJECTED", "Wrong ID")));
+    expect(out.ok).toBe(1);
+    expect((await walletOf(f.c.id, f.m)).balance).toBe(1500);
+    expect(await ledgerAgrees(f.c.id, f.m)).toBe(true);
+    expect(await overview(f.m)).toMatchObject({ redeemed: 0, issued: 1500 });
+    expect((await series(f.m, "day")).at(-1)).toMatchObject({ redeemed: 0, issued: 1500 });
+  });
+
+  it("knows a UPI ID from an email or phone number, and builds a payment link", () => {
+    for (const ok of ["asha@okaxis", "98765.43210@ybl", "a-b_c@upi"]) expect(UPI_ID.test(ok)).toBe(true);
+    for (const bad of ["asha@gmail.com", "9876543210", "@ybl", "a b@ybl", "asha@"]) expect(UPI_ID.test(bad)).toBe(false);
+    expect(upiLink({ upiId: ID, name: "A & B", valuePaise: 10_050, note: "Shop X1" })).toBe("upi://pay?pa=asha@okaxis&pn=A%20%26%20B&am=100.50&cu=INR&tn=Shop%20X1");
+  });
+});
+
+describe("reward balance", () => {
+  const ID = "asha@okaxis";
+  const topUp = async (merchantId: string, rupees: number) => {
+    const order = `order_${randomUUID()}`;
+    await db.payment.create({ data: { merchantId, amountPaise: rupees * 100, razorpayOrderId: order } });
+    await Promise.all([markPaid(order, order + "p"), markPaid(order, order + "p")]);
+  };
+  const balance = async (id: string) => {
+    const m = await db.merchant.findUniqueOrThrow({ where: { id }, include: { balance: true } });
+    expect(m.balance.reduce((s, e) => s + e.amountPaise, 0)).toBe(m.balancePaise);
+    return m.balancePaise;
+  };
+
+  it("adds a payment once and leaves the plan alone", async () => {
+    const s = await shop();
+    await topUp(s.merchant.id, 500);
+    expect(await balance(s.merchant.id)).toBe(50_000);
+    expect(await db.subscription.count({ where: { merchantId: s.merchant.id } })).toBe(0);
+  });
+
+  it("never goes below zero when many customers ask at once", async () => {
+    const s = await shop(); await topUp(s.merchant.id, 250);
+    const people = await Promise.all(Array.from({ length: 5 }, async () => {
+      const c = await customer();
+      for (let i = 0; i < 2; i++) await claimQr((await s.sticker()).token, c.id, device());
+      return c;
+    }));
+    expect((await outcomes(people.map((c) => requestUpi(c.id, s.merchant.id, 1000, ID)))).ok).toBe(5);
+    expect(await balance(s.merchant.id)).toBe(5_000);
+    expect(await db.redemption.count({ where: { merchantId: s.merchant.id, fromBalance: true } })).toBe(2);
+    expect(await db.redemption.count({ where: { merchantId: s.merchant.id, fromBalance: false } })).toBe(3);
+  });
+
+  it("lets only the admin answer funded requests, and refusing returns points and money once", async () => {
+    const f = await funded(); await topUp(f.m, 100);
+    const r = await requestUpi(f.c.id, f.m, 1000, ID);
+    expect(await balance(f.m)).toBe(0);
+    await expect(settleUpi({ userId: f.staff.id, merchantId: f.m }, r.id, "PAID", null)).rejects.toMatchObject({ code: "already_settled" });
+    expect((await outcomes(Array.from({ length: 4 }, () => settleUpi({ userId: f.staff.id }, r.id, "REJECTED", "Wrong ID")))).ok).toBe(1);
+    expect(await balance(f.m)).toBe(10_000);
+    expect((await walletOf(f.c.id, f.m)).balance).toBe(1500);
+    expect(await ledgerAgrees(f.c.id, f.m)).toBe(true);
+  });
+
+  it("pays an older request from the balance once, and not for another shop", async () => {
+    const f = await funded(); const other = await shop();
+    const r = await requestUpi(f.c.id, f.m, 1000, ID);
+    const fund = (m: string) => db.$transaction((tx) => fundRequest(tx, m, r.id));
+    await expect(fund(f.m)).rejects.toMatchObject({ code: "balance_low" });
+    await topUp(f.m, 300); await topUp(other.merchant.id, 300);
+    await expect(fund(other.merchant.id)).rejects.toMatchObject({ code: "already_settled" });
+    expect((await outcomes([fund(f.m), fund(f.m), fund(f.m)])).ok).toBe(1);
+    expect(await balance(f.m)).toBe(20_000);
+    await settleUpi({ userId: f.staff.id }, r.id, "PAID", null);
+    expect(await balance(f.m)).toBe(20_000);
+  });
+});
+
+describe("KYC", () => {
+  const good = { legalName: "Shop", businessType: "Proprietorship", address: "Kochi", pan: "abcde 1234f", gstin: "", accountName: "Shop", account: "0012 3456 7890", account2: "001234567890", ifsc: "sbin0001234" };
+  it("tidies good details and refuses bad ones", () => {
+    expect(kycInput.parse(good)).toMatchObject({ pan: "ABCDE1234F", account: "001234567890", ifsc: "SBIN0001234", gstin: null });
+    for (const bad of [{ pan: "ABC" }, { account2: "001234567891" }, { ifsc: "SBIN1001234" }, { gstin: "12" }]) expect(kycInput.safeParse({ ...good, ...bad }).success).toBe(false);
+    expect(kycInput.safeParse({ ...good, gstin: "32ABCDE1234F1Z5" }).success).toBe(true);
+  });
+  it("encrypts so that values can be read back only unaltered", () => {
+    const s = seal("001234567890");
+    expect(s).not.toContain("1234"); expect(seal("001234567890")).not.toBe(s);
+    expect(unseal(s)).toBe("001234567890");
+    expect(unseal((s[0] === "A" ? "B" : "A") + s.slice(1))).toBeNull();
+    expect(unseal("")).toBeNull();
   });
 });
 

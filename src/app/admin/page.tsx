@@ -15,13 +15,13 @@ export default async function Merchants({ searchParams }: { searchParams: Promis
   const [merchants, total, customers, scans, revenue, blocked] = await Promise.all([
     db.merchant.findMany({ where, include: { _count: { select: { products: true, qrCodes: true, wallets: true } } }, orderBy: { createdAt: "desc" }, take: SIZE, skip: (page - 1) * SIZE }),
     db.merchant.count({ where }), db.customer.count(), db.qrCode.count({ where: { status: "USED" } }),
-    db.payment.aggregate({ where: { status: "PAID" }, _sum: { amountPaise: true } }), db.merchant.count({ where: { status: "BLOCKED" } }),
+    db.payment.aggregate({ where: { status: "PAID", planTier: { not: null } }, _sum: { amountPaise: true } }), db.merchant.count({ where: { status: "BLOCKED" } }),
   ]);
   return (
     <>
       <PageHead title="Merchants" />
       <dl className="card mb-6 grid grid-cols-2 gap-px overflow-hidden bg-line lg:grid-cols-4">
-        {[["Customers", fmtNum(customers)], ["Stickers scanned", fmtNum(scans)], ["Payments received", fmtRupees(revenue._sum.amountPaise ?? 0)], ["Blocked merchants", fmtNum(blocked)]].map(([l, v]) => <div key={l} className="bg-white p-4"><dt className="text-sm text-muted">{l}</dt><dd className="mt-1 text-3xl font-bold leading-tight">{v}</dd></div>)}
+        {[["Customers", fmtNum(customers)], ["Stickers scanned", fmtNum(scans)], ["Plan payments received", fmtRupees(revenue._sum.amountPaise ?? 0)], ["Blocked merchants", fmtNum(blocked)]].map(([l, v]) => <div key={l} className="bg-white p-4"><dt className="text-sm text-muted">{l}</dt><dd className="mt-1 text-3xl font-bold leading-tight">{v}</dd></div>)}
       </dl>
       <Section title={`${fmtNum(total)} ${q ? "found" : "merchants"}`}>
         <form className="mb-4 flex gap-2"><input className="input" type="search" name="q" defaultValue={q} aria-label="Search merchants" placeholder="Name, city, phone or email" /><button className="btn btn-plain">Search</button></form>

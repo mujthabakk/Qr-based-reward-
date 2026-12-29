@@ -14,16 +14,17 @@ export function RedeemForm({ merchantId, balance, min, rate }: { merchantId: str
   const [points, setPoints] = useState(String(balance));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [upi, setUpi] = useState(false);
   const n = Number(points);
   const valid = Number.isInteger(n) && n >= min && n <= balance;
   return (
     <form className="mt-4 grid gap-4" onSubmit={async (e) => {
       e.preventDefault();
-      const kind = new FormData(e.currentTarget).get("kind");
+      const f = new FormData(e.currentTarget);
       setBusy(true);
       setError("");
       try {
-        await api("/api/wallet/redeem", { merchantId, points: n, kind });
+        await (upi ? api("/api/wallet/upi", { merchantId, points: n, upiId: f.get("upiId") }) : api("/api/wallet/redeem", { merchantId, points: n, kind: f.get("kind") }));
         router.refresh();
       } catch (err) {
         setError(tErr(err));
@@ -34,6 +35,20 @@ export function RedeemForm({ merchantId, balance, min, rate }: { merchantId: str
         <input className="input text-xl!" inputMode="numeric" value={points} onChange={(e) => setPoints(e.target.value.replace(/\D/g, ""))} />
       </Field>
       <fieldset>
+        <legend className="mb-1.5 text-sm font-semibold">{t("where")}</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {[false, true].map((k) => (
+            <label key={String(k)} className="btn btn-plain has-checked:border-blue has-checked:bg-sky">
+              <input type="radio" name="where" value={k ? "UPI" : "SHOP"} checked={upi === k} onChange={() => { setUpi(k); setError(""); }} className="accent-blue" />{t(k ? "UPI" : "at_shop")}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {upi ? (
+        <Field label={t("upi_id")} help={t("upi_help")}>
+          <input className="input" name="upiId" required maxLength={100} inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="name@okaxis" />
+        </Field>
+      ) : <fieldset>
         <legend className="mb-1.5 text-sm font-semibold">{t("kind")}</legend>
         <div className="grid grid-cols-2 gap-2">
           {(["DISCOUNT", "CASHBACK"] as const).map((k, i) => (
@@ -42,12 +57,23 @@ export function RedeemForm({ merchantId, balance, min, rate }: { merchantId: str
             </label>
           ))}
         </div>
-      </fieldset>
+      </fieldset>}
       <p className="text-lg font-semibold" aria-live="polite">{valid ? t("redeem_get", { rs: fmtRupees(pointsToPaise(n, rate)) }) : "\u00a0"}</p>
       <p role="alert" className="text-bad empty:hidden">{error}</p>
-      <button className="btn btn-primary text-lg" disabled={busy || !valid}>{t("get_code")}</button>
+      {upi && <p className="text-sm text-muted">{t("upi_note")}</p>}
+      <button className="btn btn-primary text-lg" disabled={busy || !valid}>{upi ? t("upi_send", { rs: valid ? fmtRupees(pointsToPaise(n, rate)) : "₹" }) : t("get_code")}</button>
     </form>
   );
+}
+
+/** Shows the shop's answer without the customer reloading the page. */
+export function AutoRefresh() {
+  const router = useRouter();
+  useEffect(() => {
+    const poll = setInterval(() => document.visibilityState === "visible" && router.refresh(), 8000);
+    return () => clearInterval(poll);
+  }, [router]);
+  return null;
 }
 
 export function LiveCode({ code, points, valuePaise, expiresAt }: { code: string; points: number; valuePaise: number; expiresAt: string }) {
