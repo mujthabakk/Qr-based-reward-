@@ -1,5 +1,5 @@
 /** Sample shop with 60 days of activity, for trying the dashboard. Never run on a live database. */
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { Prisma } from "../src/generated/prisma/client";
 import { db } from "./client";
@@ -44,14 +44,14 @@ async function main() {
     const batch = await db.qrBatch.create({ data: { merchantId: m.id, productId: p.id, quantity: 200, createdAt: new Date(start) } });
     for (let s = 1; s <= 200; s++) {
       const nonce = randomBytes(12).toString("base64url");
-      const base = { nonce, serial: s, batchId: batch.id, productId: p.id, merchantId: m.id };
+      const base = { id: randomUUID(), nonce, serial: s, batchId: batch.id, productId: p.id, merchantId: m.id };
       if (Math.random() > 0.55) { codes.push(base); continue; }
       const w = pick(wallets);
       const at = new Date(start + Math.sqrt(Math.random()) * 60 * DAY);
       const points = p.points ?? cat.points;
       w.earned += points;
       codes.push({ ...base, status: "USED", usedAt: at, customerId: w.customerId, points, deviceId: `demo-${w.id}`, userAgent: "Demo phone" });
-      entries.push({ walletId: w.id, type: "EARN", points, remaining: points, label: p.name, createdAt: at, expiresAt: new Date(at.getTime() + 365 * DAY) });
+      entries.push({ walletId: w.id, type: "EARN", points, remaining: points, label: p.name, dedupeKey: `qr:${base.id}`, createdAt: at, expiresAt: new Date(at.getTime() + 365 * DAY) });
     }
   }
   await db.qrCode.createMany({ data: codes });

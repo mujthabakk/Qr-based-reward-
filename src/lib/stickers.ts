@@ -16,7 +16,7 @@ export const SIZES = {
 export type SizeKey = keyof typeof SIZES;
 
 const mm = (v: number) => (v * 72) / 25.4;
-const FONT_DIR = path.join(process.cwd(), "assets/fonts");
+export const FONT_DIR = path.join(process.cwd(), "assets/fonts");
 const NAVY = "#071A3D";
 const BLUE = "#1F6BFF";
 const MALAYALAM = /[\u0D00-\u0D7F\u200C\u200D]/;
@@ -27,7 +27,7 @@ const CALL = { en: "Scan and earn points", ml: "Scan ചെയ്യൂ, Points 
 type Doc = PDFKit.PDFDocument;
 
 /** Splits text into Latin and Malayalam runs, because each script lives in its own font file. */
-function runs(s: string) {
+export function runs(s: string) {
   const out: { font: string; text: string }[] = [];
   for (const ch of s) {
     const last = out.at(-1);
@@ -41,7 +41,7 @@ function runs(s: string) {
 const widthOf = (doc: Doc, s: string, size: number) =>
   runs(s).reduce((w, r) => w + doc.font(r.font).fontSize(size).widthOfString(r.text), 0);
 
-function drawMark(doc: Doc, x: number, y: number, side: number) {
+export function drawMark(doc: Doc, x: number, y: number, side: number) {
   doc.save().translate(x, y).scale(side / MARK.size);
   for (const [ex, ey] of MARK.eyes) doc.save().translate(ex, ey).path(MARK.eye).fill(NAVY, "even-odd").restore();
   doc.circle(78, 78, 23).fill(BLUE);
