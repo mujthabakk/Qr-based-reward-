@@ -9,7 +9,7 @@ const schema = z.object({
   NEXTAUTH_SECRET: secret,
   CRON_SECRET: z.string().min(16),
   TRUSTED_PROXY_HOPS: z.coerce.number().int().min(1).default(1),
-  OTP_PROVIDER: z.enum(["console", "whatsapp"]).default("console"),
+  OTP_PROVIDER: z.enum(["console", "whatsapp", "demo"]).default("console"),
   DEV_OTP_CODE: z.string().regex(/^\d{6}$/, "must be 6 digits").optional().or(z.literal("")),
   WHATSAPP_ACCESS_TOKEN: z.string().optional(),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
@@ -54,5 +54,8 @@ export function env(): Env {
 
 /** True when a third-party key has been filled in. */
 export const isSet = (v: string | undefined): v is string => !!v && v !== "placeholder";
+
+/** Shows login codes on screen to everyone, even on the live site. For presentations with sample data only. */
+export const isDemoOtp = () => env().OTP_PROVIDER === "demo";
 
 export const isDevOtp = () => env().OTP_PROVIDER === "console" && process.env.NODE_ENV !== "production";

@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { pgConfig } from "@/lib/pg-config";
 import { requestOtp, verifyOtp } from "@/lib/otp";
@@ -59,6 +59,28 @@ describe("database", () => {
     expect(c.connectionString).toBe("postgresql://u:p@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?pgbouncer=true");
     expect(c.ssl).toMatchObject({ ca: expect.stringContaining("BEGIN CERTIFICATE") });
     expect(pgConfig("postgresql://u:p@localhost:5432/x").ssl).toBeUndefined();
+  });
+});
+
+describe("OTP on the live site", () => {
+  const live = async (provider: string) => {
+    vi.resetModules();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("OTP_PROVIDER", provider);
+    return import("@/lib/otp");
+  };
+  it("shows codes only when demo mode is switched on", async () => {
+    try {
+      const p = phone();
+      const demo = await live("demo");
+      const { devCode } = await demo.requestOtp(p, device());
+      expect(devCode).toMatch(/^\d{6}$/);
+      expect((await demo.verifyOtp(p, devCode!)).phone).toBe(p);
+      await expect((await live("console")).requestOtp(phone(), device())).rejects.toMatchObject({ code: "otp_unavailable" });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });
 

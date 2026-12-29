@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { ConsoleShell } from "@/components/console-shell";
+import { Notice } from "@/components/ui";
 import { db } from "@/lib/db";
+import { isDemoOtp } from "@/lib/env";
 import { pageAdmin } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false } };
@@ -12,6 +14,9 @@ export default async function Layout({ children }: { children: React.ReactNode }
     <ConsoleShell home="/admin" who={user.email} items={[
       { href: "/admin", label: "Merchants" }, { href: "/admin/payments", label: "Payments" }, { href: "/admin/plans", label: "Plans" },
       { href: "/admin/demo", label: "Demo requests", count: demos }, { href: "/admin/logs", label: "Logs" },
-    ]}>{children}</ConsoleShell>
+    ]}>
+      {isDemoOtp() && <Notice tone="bad"><strong>Demo login is on.</strong> Anyone can log in as any phone number. Change OTP_PROVIDER before real customers use this site.</Notice>}
+      {children}
+    </ConsoleShell>
   );
 }

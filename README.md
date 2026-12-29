@@ -110,7 +110,9 @@ After this, every `git push` updates the site. If the push contains a new databa
 
 `vercel.json` sets two things, both allowed on the free plan: the Mumbai region, and one daily job just after midnight in India for points expiry and birthday gifts.
 
-**On the live site, customers cannot log in until you connect WhatsApp (step 8).** This is on purpose. A demo code on a public site would let anyone log in as any phone number. The landing page, merchant dashboard, QR stickers and admin panel all work without it.
+**To show the live site in a presentation**, set `OTP_PROVIDER` to `demo` in Vercel and redeploy. Any phone number then gets a code in a pop-up on the screen, and no message is sent. Anyone can log in as anyone while this is on, so use sample data only, and change it back before real customers use the site.
+
+**Otherwise, on the live site customers cannot log in until you connect WhatsApp (step 8).** This is on purpose. A demo code on a public site would let anyone log in as any phone number. The landing page, merchant dashboard, QR stickers and admin panel all work without it.
 
 ### Step 8. Connect real services
 

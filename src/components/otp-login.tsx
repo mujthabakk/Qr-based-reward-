@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { COUNTRIES } from "@/lib/phone";
 import { useT } from "./lang";
@@ -21,12 +21,28 @@ export function PhoneFields({ label }: { label: string }) {
   );
 }
 
+/** Stands in for the text message when no message is really sent. */
+function DemoCode({ code, onUse }: { code: string; onUse: () => void }) {
+  const { t } = useT();
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => ref.current?.showModal(), []);
+  return (
+    <dialog ref={ref} aria-labelledby="demo-title" className="m-auto w-[min(22rem,calc(100vw-2rem))] rounded-xl p-6 text-center text-ink backdrop:bg-navy/70">
+      <h2 id="demo-title" className="text-xl">{t("demo_title")}</h2>
+      <p className="my-4 rounded-xl border-2 border-dashed border-blue bg-sky py-4 text-4xl font-extrabold tracking-[0.15em] text-navy">{code}</p>
+      <p className="mb-5 text-sm text-muted">{t("demo_note")}</p>
+      <button type="button" autoFocus className="btn btn-primary w-full text-lg" onClick={() => { ref.current?.close(); onUse(); }}>{t("demo_use")}</button>
+    </dialog>
+  );
+}
+
 /** Phone number, then code. Calls onDone once the customer is logged in. */
 export function OtpLogin({ onDone }: { onDone: () => Promise<void> | void }) {
   const { t, tErr } = useT();
   const [sent, setSent] = useState<{ phone: string; devCode?: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const input = useRef<HTMLInputElement>(null);
 
   const run = (work: (f: FormData) => Promise<void>) => async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -59,9 +75,10 @@ export function OtpLogin({ onDone }: { onDone: () => Promise<void> | void }) {
       await onDone();
     })}>
       <p>{t("code_sent", { phone: sent.phone })}</p>
+      {sent.devCode && <DemoCode code={sent.devCode} onUse={() => { if (input.current) { input.current.value = sent.devCode!; input.current.focus(); } }} />}
       {sent.devCode && <p className="rounded-lg bg-sky px-3 py-2 text-blue-dark">{t("dev_code", { code: sent.devCode })}</p>}
       <Field label={t("code_label")}>
-        <input name="code" autoFocus required inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} className="input text-center text-2xl! font-semibold tracking-[0.35em]" />
+        <input ref={input} name="code" autoFocus required inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} className="input text-center text-2xl! font-semibold tracking-[0.35em]" />
       </Field>
       {alert}
       <button className="btn btn-primary text-lg" disabled={busy}>{t("verify")}</button>
