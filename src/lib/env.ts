@@ -19,6 +19,7 @@ const schema = z.object({
   WHATSAPP_TEMPLATE_LANG: z.string().default("en"),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("Scan It <noreply@example.com>"),
+  ONLINE_PAYMENTS: z.enum(["on", "off"]).default("off"),
   RAZORPAY_KEY_ID: z.string().optional(),
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
@@ -55,6 +56,12 @@ export function env(): Env {
 
 /** True when a third-party key has been filled in. */
 export const isSet = (v: string | undefined): v is string => !!v && v !== "placeholder";
+
+/**
+ * Razorpay checkout, the prepaid reward balance and its KYC. When off, they are hidden and refused,
+ * and every UPI request goes to the shop, which pays it by scanning the customer's QR.
+ */
+export const paymentsOn = () => env().ONLINE_PAYMENTS === "on";
 
 /** Shows login codes on screen to everyone, even on the live site. For presentations with sample data only. */
 export const isDemoOtp = () => env().OTP_PROVIDER === "demo";

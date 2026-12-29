@@ -1,13 +1,16 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { AddMoney } from "@/components/checkout";
 import { Empty, PageHead, Section, Table } from "@/components/ui";
 import { db } from "@/lib/db";
+import { paymentsOn } from "@/lib/env";
 import { fmtDateTime, fmtNum, fmtRupees, pointsToPaise } from "@/lib/format";
 import { razorpayReady } from "@/lib/razorpay";
 import { pageOwner } from "@/lib/session";
 
 export default async function Balance() {
   const { merchantId, merchant: m } = await pageOwner();
+  if (!paymentsOn()) notFound();
   const [kyc, entries, held] = await Promise.all([
     db.merchantKyc.findUnique({ where: { merchantId } }),
     db.balanceEntry.findMany({ where: { merchantId }, orderBy: { createdAt: "desc" }, take: 100 }),

@@ -1,12 +1,15 @@
+import { notFound } from "next/navigation";
 import { ApiForm } from "@/components/forms";
 import { Field, Notice, PageHead, Section } from "@/components/ui";
 import { db } from "@/lib/db";
+import { paymentsOn } from "@/lib/env";
 import { fmtDate } from "@/lib/format";
 import { BUSINESS_TYPES } from "@/lib/kyc-input";
 import { pageOwner } from "@/lib/session";
 
 export default async function Kyc() {
   const { merchantId } = await pageOwner();
+  if (!paymentsOn()) notFound();
   const k = await db.merchantKyc.findUnique({ where: { merchantId } });
   const again = k && "Type it again to change your details";
   return (

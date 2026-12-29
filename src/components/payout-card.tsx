@@ -13,17 +13,18 @@ const STATUS: Record<string, string> = { sending: "Sending", queued: "Waiting fo
 export async function PayoutCard({ r, action, showShop, auto, children }: Props) {
   const c = r.wallet.customer;
   const link = upiLink({ upiId: r.upiId!, name: c.name ?? "Customer", valuePaise: r.valuePaise, note: `${r.merchant.name} ${r.code}`.slice(0, 50) });
-  const qr = await QRCode.toDataURL(link, { margin: 2, width: 360 });
+  const qr = await QRCode.toDataURL(link, { margin: 2, width: 480 });
   const byHand = (
     <ApiForm action={action} method="PATCH" extra={{ action: "paid" }} submit={`I have sent ${fmtRupees(r.valuePaise)}`}>
           <Field label="UPI reference number (optional)" help="Your UPI app shows it after paying. The customer will see it"><input className="input" name="reference" maxLength={40} autoComplete="off" /></Field>
         </ApiForm>
   );
   return (
-    <li className="grid gap-5 rounded-xl border border-line p-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+    <li className="grid gap-5 rounded-xl border border-line p-4 sm:grid-cols-[14rem_minmax(0,1fr)]">
       <div className="grid content-start justify-items-center gap-2 text-center">
+        <p className="text-lg font-bold">Scan and pay {fmtRupees(r.valuePaise)}</p>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={qr} alt={`QR code to pay ${r.upiId}`} width={176} height={176} />
+        <img src={qr} alt={`QR code to pay ${r.upiId}`} width={224} height={224} />
         <span className="text-sm text-muted">Scan with GPay, PhonePe or Paytm</span>
         <a className="btn btn-plain btn-sm sm:hidden" href={link}>Open UPI app</a>
       </div>

@@ -3,13 +3,15 @@ import { createHmac } from "node:crypto";
 import { safeEqual } from "./crypto";
 import { db } from "./db";
 import { addToBalance } from "./balance";
-import { env, isSet } from "./env";
+import { env, isSet, paymentsOn } from "./env";
 import { AppError } from "./errors";
 import { fmtDate, fmtRupees } from "./format";
 import { sendPaymentReceipt } from "./notify";
 import { activatePlan } from "./plans";
 
-export const razorpayReady = () => isSet(env().RAZORPAY_KEY_ID) && isSet(env().RAZORPAY_KEY_SECRET);
+export const razorpayKeysSet = () => isSet(env().RAZORPAY_KEY_ID) && isSet(env().RAZORPAY_KEY_SECRET);
+/** Whether a new payment may start. One already under way is still confirmed after payments are switched off. */
+export const razorpayReady = () => paymentsOn() && razorpayKeysSet();
 
 export async function createOrder(amountPaise: number, receipt: string, notes: Record<string, string>) {
   const e = env();

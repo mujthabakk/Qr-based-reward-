@@ -4,6 +4,7 @@ import { ActionButton, ApiForm } from "@/components/forms";
 import { Badge, Field, PageHead, Section, Table } from "@/components/ui";
 import { unseal } from "@/lib/crypto";
 import { db } from "@/lib/db";
+import { paymentsOn } from "@/lib/env";
 import { fmtDate, fmtNum, fmtRupees } from "@/lib/format";
 import { usage } from "@/lib/plans";
 import { overview } from "@/lib/reports";
@@ -17,7 +18,7 @@ export default async function MerchantPage({ params }: { params: Promise<{ id: s
   const [u, o, alerts, plans] = await Promise.all([usage(id), overview(id), db.fraudAlert.count({ where: { merchantId: id, resolvedAt: null } }), db.plan.findMany({ orderBy: { pricePaise: "asc" } })]);
   const owner = m.users.find((x) => x.role === "OWNER");
   const blocked = m.status === "BLOCKED";
-  const facts = [["Owner", owner?.name], ["Email", owner?.email], ["Phone", m.phone], ["City", m.city], ["Joined", fmtDate(m.createdAt)], ["Products", fmtNum(u.products)], ["QR codes this month", fmtNum(u.qrThisMonth)], ["Stickers scanned", `${fmtNum(o.scanned)} of ${fmtNum(o.generated)}`], ["Customers", fmtNum(u.customers)], ["Points given", fmtNum(o.issued)], ["Points redeemed", fmtNum(o.redeemed)], ["Reward balance", fmtRupees(m.balancePaise)], ["Open alerts", fmtNum(alerts)]];
+  const facts = [["Owner", owner?.name], ["Email", owner?.email], ["Phone", m.phone], ["City", m.city], ["Joined", fmtDate(m.createdAt)], ["Products", fmtNum(u.products)], ["QR codes this month", fmtNum(u.qrThisMonth)], ["Stickers scanned", `${fmtNum(o.scanned)} of ${fmtNum(o.generated)}`], ["Customers", fmtNum(u.customers)], ["Points given", fmtNum(o.issued)], ["Points redeemed", fmtNum(o.redeemed)], ...(paymentsOn() ? [["Reward balance", fmtRupees(m.balancePaise)]] : []), ["Open alerts", fmtNum(alerts)]];
   return (
     <>
       <Link className="link" href="/admin">All merchants</Link>
@@ -28,7 +29,7 @@ export default async function MerchantPage({ params }: { params: Promise<{ id: s
           <ApiForm action={`/api/admin/merchants/${id}`} method="PATCH" extra={{ action: "block" }} submit="Block merchant"><Field label="Reason" help="The merchant sees this"><input className="input" name="reason" maxLength={200} required /></Field></ApiForm>
         )}
       </Section>
-      <Section title="KYC and bank" note={m.kyc ? `Sent on ${fmtDate(m.kyc.submittedAt)}. Check the PAN and bank account yourself; Scan It does not check them with the bank or tax office.` : undefined}>
+      {paymentsOn() && <Section title="KYC and bank" note={m.kyc ? `Sent on ${fmtDate(m.kyc.submittedAt)}. Check the PAN and bank account yourself; Scan It does not check them with the bank or tax office.` : undefined}>
         {!m.kyc ? <p>The shop has not sent its details yet.</p> : (
           <>
             <p className="mb-4">{m.kyc.status === "VERIFIED" ? <Badge tone="ok">Approved</Badge> : m.kyc.status === "REJECTED" ? <Badge tone="bad">Sent back</Badge> : <Badge tone="info">Waiting for you</Badge>} {m.kyc.reason}</p>
@@ -43,8 +44,8 @@ export default async function MerchantPage({ params }: { params: Promise<{ id: s
             )}
           </>
         )}
-      </Section>
-      {m.balancePaise > 0 && (
+      </Section>}
+      {paymentsOn() && m.balancePaise > 0 && (
         <Section title="Return balance to the shop" note={`${fmtRupees(m.balancePaise)} is unused. Send the money to the bank account above first, then record it here.`}>
           <ApiForm action={`/api/admin/merchants/${id}`} method="PATCH" extra={{ action: "return_balance" }} submit="Record money sent" reset className="grid gap-4 sm:grid-cols-2">
             <Field label="Amount (₹)"><input className="input" name="rupees" inputMode="numeric" required /></Field>

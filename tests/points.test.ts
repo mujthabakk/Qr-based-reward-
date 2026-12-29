@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fundRequest } from "@/lib/balance";
 import { newNonce, seal, signQr, unseal, verifyQr } from "@/lib/crypto";
 import { db } from "@/lib/db";
+import * as envModule from "@/lib/env";
 import { recordScan } from "@/lib/fraud";
 import { awardBirthdays, campaignBonuses, claimQr, completeRedemption, createRedemption, expireWallet, requestUpi, settleUpi } from "@/lib/points";
 import { kycInput } from "@/lib/kyc-input";
-import { markPaid } from "@/lib/razorpay";
+import { createOrder, markPaid } from "@/lib/razorpay";
 import { overview, series } from "@/lib/reports";
 import { addDays } from "@/lib/time";
 import { UPI_ID, upiLink } from "@/lib/upi";
@@ -248,6 +249,20 @@ describe("reward balance", () => {
     expect(await balance(s.merchant.id)).toBe(5_000);
     expect(await db.redemption.count({ where: { merchantId: s.merchant.id, fromBalance: true } })).toBe(2);
     expect(await db.redemption.count({ where: { merchantId: s.merchant.id, fromBalance: false } })).toBe(3);
+  });
+
+  it("leaves the balance alone and sends every request to the shop when online payments are off", async () => {
+    const f = await funded(); await topUp(f.m, 100);
+    const spy = vi.spyOn(envModule, "paymentsOn").mockReturnValue(false);
+    try {
+      const r = await requestUpi(f.c.id, f.m, 1000, ID);
+      expect(await balance(f.m)).toBe(10_000);
+      expect(await db.redemption.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ status: "REQUESTED", fromBalance: false });
+      await expect(createOrder(10_000, "x", {})).rejects.toMatchObject({ code: "payments_off" });
+      await settleUpi({ userId: f.staff.id, merchantId: f.m }, r.id, "PAID", "123");
+      expect(await balance(f.m)).toBe(10_000);
+      expect((await walletOf(f.c.id, f.m)).balance).toBe(500);
+    } finally { spy.mockRestore(); }
   });
 
   it("lets only the admin answer funded requests, and refusing returns points and money once", async () => {

@@ -3,7 +3,7 @@ import { db } from "./db";
 import { env, isDemoOtp, isSet } from "./env";
 import { AppError } from "./errors";
 import { settleUpi } from "./points";
-import { razorpayReady } from "./razorpay";
+import { razorpayKeysSet } from "./razorpay";
 
 /**
  * Sends UPI payouts through RazorpayX. The one thing this file must never do is pay twice, so:
@@ -11,7 +11,7 @@ import { razorpayReady } from "./razorpay";
  * - every call for the same attempt carries the same idempotency key and body, so repeating it is harmless;
  * - a new attempt starts only after Razorpay has said the last one failed or never existed.
  */
-export const payoutsReady = () => razorpayReady() && isSet(env().RAZORPAYX_ACCOUNT_NUMBER);
+export const payoutsReady = () => razorpayKeysSet() && isSet(env().RAZORPAYX_ACCOUNT_NUMBER);
 
 type Payout = {
   id: string; status: string; amount: number; utr: string | null; reference_id: string | null;

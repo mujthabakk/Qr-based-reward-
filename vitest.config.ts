@@ -12,6 +12,7 @@ export default defineConfig({
       QR_SIGNING_SECRET: "test-qr-secret-test-qr-secret-test-qr",
       NEXTAUTH_SECRET: "test-app-secret-test-app-secret-test-app",
       CRON_SECRET: "test-cron-secret-123",
+      ONLINE_PAYMENTS: "on",
       RAZORPAY_KEY_ID: "rzp_test_x",
       RAZORPAY_KEY_SECRET: "rzp-secret",
       RAZORPAYX_ACCOUNT_NUMBER: "7878780000000000",

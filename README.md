@@ -119,7 +119,7 @@ After this, every `git push` updates the site. If the push contains a new databa
 | Service | What to do |
 | --- | --- |
 | WhatsApp Cloud API | Needed for customer login. Set `OTP_PROVIDER="whatsapp"` and the token and phone number ID. Get these templates approved: an **authentication** template with a copy-code button (`scankitti_otp`); `scankitti_points` with three values: points, shop, balance; `scankitti_birthday` with two values: shop, points. To use an SMS company instead, see the TODO in `src/lib/otp.ts`. |
-| Razorpay | Set the key ID and secret. Add a webhook to `https://YOUR-ADDRESS/api/webhooks/razorpay` for `payment.captured`, `order.paid` and `payment.failed`, and set its secret. |
+| Razorpay | Set `ONLINE_PAYMENTS="on"`; until then checkout, the reward balance and KYC are hidden, and shops pay UPI requests themselves by scanning a QR. Set the key ID and secret. Add a webhook to `https://YOUR-ADDRESS/api/webhooks/razorpay` for `payment.captured`, `order.paid` and `payment.failed`, and set its secret. |
 | RazorpayX (payouts) | Without it, the super admin sends each UPI payout by hand. Set `RAZORPAYX_ACCOUNT_NUMBER` to the customer identifier (RazorpayX dashboard, My Account & Settings, Banking) and the Payouts page gets an **Accept and send** button. It uses the same key ID and secret as Razorpay. In RazorpayX, add a webhook to the same address and with the same secret for `payout.processed`, `payout.updated`, `payout.failed`, `payout.reversed` and `payout.queued`. In live mode Razorpay accepts payouts only from IP addresses you have allowlisted, and Vercel's free plan has no fixed address, so you need a host or proxy that has one. |
 | Resend (email) | Needed for password reset, welcome mail and receipts. |
 

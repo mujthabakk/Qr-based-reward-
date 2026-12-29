@@ -1,6 +1,8 @@
 import { body, route } from "@/lib/api";
 import { seal } from "@/lib/crypto";
 import { db } from "@/lib/db";
+import { paymentsOn } from "@/lib/env";
+import { AppError } from "@/lib/errors";
 import { kycInput } from "@/lib/kyc-input";
 import { limit } from "@/lib/rate-limit";
 import { apiOwner } from "@/lib/session";
@@ -8,6 +10,7 @@ import { apiOwner } from "@/lib/session";
 /** Any change goes back to the super admin for review. */
 export const POST = route(async (req) => {
   const { merchantId } = await apiOwner();
+  if (!paymentsOn()) throw new AppError("payments_off", "This is switched off.", 404);
   const { pan, account, account2: _, ...i } = await body(req, kycInput);
   await limit(`kyc:${merchantId}`, 10, 3600);
   const data = {

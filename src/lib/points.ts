@@ -4,6 +4,7 @@ import { addToBalance, setAside } from "./balance";
 import { REDEMPTION_CODE_MINUTES } from "./constants";
 import { newRedemptionCode, verifyQr } from "./crypto";
 import { db, type Tx } from "./db";
+import { paymentsOn } from "./env";
 import { AppError } from "./errors";
 import { paiseToPoints, pointsToPaise } from "./format";
 import type { Device } from "./request";
@@ -172,7 +173,7 @@ export async function requestUpi(customerId: string, merchantId: string, points:
     });
     await spendLocked(tx, r);
     // With too little balance the shop still sees the request and can pay it directly.
-    await setAside(tx, r);
+    if (paymentsOn()) await setAside(tx, r);
     return r;
   });
 }
