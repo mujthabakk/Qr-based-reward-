@@ -2,11 +2,12 @@ import "server-only";
 import type { Campaign, Merchant, Redemption, RedemptionKind } from "@/generated/prisma/client";
 import { addToBalance, setAside } from "./balance";
 import { REDEMPTION_CODE_MINUTES } from "./constants";
+import { randomUUID } from "node:crypto";
 import { newRedemptionCode, verifyQr } from "./crypto";
 import { db, type Tx } from "./db";
 import { paymentsOn } from "./env";
 import { AppError } from "./errors";
-import { paiseToPoints, pointsToPaise } from "./format";
+import { fmtRupees, paiseToPoints, pointsToPaise } from "./format";
 import type { Device } from "./request";
 import { addDays, istParts } from "./time";
 
@@ -15,7 +16,7 @@ async function lockWallet(tx: Tx, walletId: string) {
   await tx.$queryRaw`SELECT 1 FROM "Wallet" WHERE "id" = ${walletId} FOR UPDATE`;
 }
 
-type Credit = { type: "EARN" | "BONUS" | "REFUND"; points: number; label: string; campaignId?: string; redemptionId?: string; dedupeKey: string };
+type Credit = { type: "EARN" | "BONUS" | "REFUND"; points: number; label: string; campaignId?: string; redemptionId?: string; purchaseQrId?: string; dedupeKey: string };
 
 async function credit(tx: Tx, walletId: string, expiryDays: number | null, credits: Credit[]) {
   const expiresAt = expiryDays ? addDays(new Date(), expiryDays) : null;
@@ -72,7 +73,8 @@ export async function claimQr(token: string, customerId: string, device: Device)
   if (!nonce) throw new AppError("qr_invalid", "This is not a genuine Scan It QR code.", 404);
 
   const qr = await db.qrCode.findUnique({ where: { nonce }, include: { merchant: true, product: { include: { category: true } } } });
-  if (!qr || qr.status === "VOID") throw new AppError("qr_invalid", "This QR code is not valid.", 404);
+  if (!qr) return claimPurchase(nonce, customerId);
+  if (qr.status === "VOID") throw new AppError("qr_invalid", "This QR code is not valid.", 404);
   if (qr.merchant.status === "BLOCKED") throw new AppError("shop_unavailable", "This shop is not accepting scans right now.", 403);
 
   const now = new Date();
@@ -111,6 +113,30 @@ export async function minRedeemPoints(tx: Tx, customerId: string, m: Pick<Mercha
   });
   if (!scanned.length) return m.minRedeemPoints;
   return Math.max(...scanned.map((p) => (p.minRedeemPaise === null ? m.minRedeemPoints : paiseToPoints(p.minRedeemPaise, m))));
+}
+
+export const purchaseLabel = (q: { name: string | null; amountPaise: number }) => q.name ?? `Purchase of ${fmtRupees(q.amountPaise)}`;
+
+/** A double tap or a reload must not pay twice; a second purchase later must. */
+const PURCHASE_REPEAT_MS = 60_000;
+
+/** Points from a shop's purchase QR. The shop decides who sees it: anyone holding the QR can collect. */
+async function claimPurchase(nonce: string, customerId: string) {
+  const q = await db.purchaseQr.findUnique({ where: { nonce }, include: { merchant: true } });
+  if (!q || !q.active) throw new AppError("qr_invalid", "This QR code is not valid.", 404);
+  const m = q.merchant;
+  if (m.status === "BLOCKED") throw new AppError("shop_unavailable", "This shop is not accepting scans right now.", 403);
+  const wallet = await db.$transaction(async (tx) => {
+    const key = { customerId, merchantId: m.id };
+    await tx.wallet.createMany({ data: key, skipDuplicates: true });
+    const { id } = await tx.wallet.findUniqueOrThrow({ where: { customerId_merchantId: key } });
+    await lockWallet(tx, id);
+    if (await tx.pointsEntry.count({ where: { walletId: id, purchaseQrId: q.id, createdAt: { gt: new Date(Date.now() - PURCHASE_REPEAT_MS) } } })) {
+      throw new AppError("just_collected", "You have just collected these points.", 409);
+    }
+    return credit(tx, id, m.pointsExpiryDays, [{ type: "EARN", points: q.points, label: purchaseLabel(q), purchaseQrId: q.id, dedupeKey: `purchase:${randomUUID()}` }]);
+  });
+  return { merchantId: m.id, merchantName: m.name, base: q.points, bonuses: [], total: q.points, balance: wallet.balance, valuePaise: pointsToPaise(wallet.balance, m) };
 }
 
 /** Locks the wallet, checks the points can be spent, and drops any counter code still open on it. */

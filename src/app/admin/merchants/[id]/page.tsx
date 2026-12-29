@@ -53,6 +53,9 @@ export default async function MerchantPage({ params }: { params: Promise<{ id: s
           </ApiForm>
         </Section>
       )}
+      <Section title="Business type" note="Product brands put a QR sticker on every pack. Shops and services show one QR for each purchase amount. Changing this only changes their menu; nothing is deleted.">
+        <ApiForm action={`/api/admin/merchants/${id}`} method="PATCH" extra={{ action: "kind" }} submit="Save type"><Field label="Type"><select className="input" name="kind" defaultValue={m.kind}><option value="PRODUCT">Product brand</option><option value="SERVICE">Shop or service</option></select></Field></ApiForm>
+      </Section>
       <Section title="Plan" note={`${m.planTier}, until ${fmtDate(m.planEndsAt)}. Giving a plan here takes no payment, so use it for bank transfers or free extensions.`}>
         <ApiForm action={`/api/admin/merchants/${id}`} method="PATCH" extra={{ action: "grant" }} submit="Give plan" done="Plan updated"><Field label="Plan"><select className="input" name="tier" defaultValue={m.planTier}>{plans.map((p) => <option key={p.tier} value={p.tier}>{p.name}, {p.durationDays} days</option>)}</select></Field></ApiForm>
         <div className="mt-6"><Table head={["Plan", "From", "Until", "Paid"]}>{m.subscriptions.map((s) => <tr key={s.id}><td>{s.planTier}</td><td>{fmtDate(s.startsAt)}</td><td>{fmtDate(s.endsAt)}</td><td>{s.payment ? fmtRupees(s.payment.amountPaise) : "Given free"}</td></tr>)}</Table></div>

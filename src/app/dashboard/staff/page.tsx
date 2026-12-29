@@ -4,12 +4,12 @@ import { db } from "@/lib/db";
 import { pageOwner } from "@/lib/session";
 
 export default async function Staff() {
-  const { merchantId, id: me } = await pageOwner();
+  const { merchantId, merchant, id: me } = await pageOwner();
   const users = await db.user.findMany({ where: { merchantId }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] });
   return (
     <>
       <PageHead title="Staff" />
-      <Section title="People" note="Everyone confirms redemptions with their own PIN, so you can see who approved what. Staff can open only the Redeem page.">
+      <Section title="People" note={`Everyone confirms redemptions with their own PIN, so you can see who approved what. Staff can open only the Redeem page${merchant.kind === "SERVICE" ? " and show your purchase QR codes" : ""}.`}>
         <ul className="divide-y divide-line">
           {users.map((u) => (
             <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 py-4">

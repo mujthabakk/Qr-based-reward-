@@ -59,7 +59,23 @@ export async function overview(merchantId: string) {
   };
 }
 
-export const EXPORTS = ["scans", "customers", "redemptions", "qr"] as const;
+/** Totals for a shop that uses purchase QR codes. A deleted QR keeps its points but leaves the scan counts. */
+export async function purchaseOverview(merchantId: string) {
+  const [qrs, customers, scans, points, top] = await Promise.all([
+    db.purchaseQr.count({ where: { merchantId } }), db.wallet.count({ where: { merchantId } }),
+    db.pointsEntry.count({ where: { purchaseQr: { merchantId } } }),
+    db.pointsEntry.groupBy({ by: ["type"], where: { wallet: { merchantId } }, _sum: { points: true } }),
+    db.$queryRaw<{ id: string; name: string | null; phone: string; scans: number; points: number }[]>`
+      SELECT c."id", c."name", c."phone", count(*)::int AS scans, sum(e."points")::int AS points
+      FROM "PointsEntry" e JOIN "PurchaseQr" q ON q."id" = e."purchaseQrId" JOIN "Wallet" w ON w."id" = e."walletId" JOIN "Customer" c ON c."id" = w."customerId"
+      WHERE q."merchantId" = ${merchantId}
+      GROUP BY c."id" ORDER BY points DESC LIMIT 5`,
+  ]);
+  const p = (t: string) => Math.abs(points.find((r) => r.type === t)?._sum.points ?? 0);
+  return { qrs, customers, scans, issued: p("EARN") + p("BONUS"), redeemed: p("REDEEM") - p("REFUND"), top };
+}
+
+export const EXPORTS = ["scans", "customers", "redemptions", "qr", "purchases"] as const;
 export type ExportKind = (typeof EXPORTS)[number];
 type Cell = string | number | Date | null;
 
@@ -68,6 +84,13 @@ export async function exportRows(merchantId: string, kind: ExportKind, from?: st
   if (kind === "customers") {
     const rows = await db.wallet.findMany({ where: { merchantId, createdAt: range }, include: { customer: true }, orderBy: { createdAt: "desc" } });
     return { header: ["Phone", "Name", "Points balance", "Joined"], rows: rows.map((w) => [w.customer.phone, w.customer.name, w.balance, w.createdAt]) };
+  }
+  if (kind === "purchases") {
+    const rows = await db.pointsEntry.findMany({ where: { purchaseQr: { merchantId }, createdAt: range }, include: { purchaseQr: true, wallet: { include: { customer: true } } }, orderBy: { createdAt: "desc" } });
+    return {
+      header: ["Date", "Phone", "Name", "Purchase from (Rs)", "QR name", "Points"],
+      rows: rows.map((e) => [e.createdAt, e.wallet.customer.phone, e.wallet.customer.name, e.purchaseQr!.amountPaise / 100, e.purchaseQr!.name, e.points]),
+    };
   }
   if (kind === "redemptions") {
     const rows = await db.redemption.findMany({

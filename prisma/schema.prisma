@@ -14,6 +14,14 @@ enum PlanTier {
   PRO
 }
 
+/// What the business sells, which decides how its customers earn points
+enum MerchantKind {
+  /// A sticker with its own QR on every unit
+  PRODUCT
+  /// One reusable QR for each purchase amount, shown at the counter (salons, supermarkets)
+  SERVICE
+}
+
 enum MerchantStatus {
   ACTIVE
   BLOCKED
@@ -115,6 +123,7 @@ model Merchant {
   name             String
   phone            String
   city             String
+  kind             MerchantKind   @default(PRODUCT)
   status           MerchantStatus @default(ACTIVE)
   blockedReason    String?
   planTier         PlanTier       @default(TRIAL)
@@ -138,6 +147,7 @@ model Merchant {
   qrCodes       QrCode[]
   wallets       Wallet[]
   redemptions   Redemption[]
+  purchaseQrs   PurchaseQr[]
   campaigns     Campaign[]
   subscriptions Subscription[]
   payments      Payment[]
@@ -337,14 +347,18 @@ model PointsEntry {
   label        String
   campaignId   String?
   redemptionId String?
+  /// Set when the points came from a purchase QR
+  purchaseQrId String?
   /// Stops the same credit being applied twice
   dedupeKey    String?     @unique
   createdAt    DateTime    @default(now())
   wallet       Wallet      @relation(fields: [walletId], references: [id], onDelete: Cascade)
   campaign     Campaign?   @relation(fields: [campaignId], references: [id])
   redemption   Redemption? @relation(fields: [redemptionId], references: [id])
+  purchaseQr   PurchaseQr? @relation(fields: [purchaseQrId], references: [id])
 
   @@index([walletId, createdAt])
+  @@index([purchaseQrId, createdAt])
   @@index([expiresAt])
 }
 
@@ -383,6 +397,24 @@ model Redemption {
   @@index([walletId, status])
   @@index([merchantId, completedAt])
   @@index([merchantId, status])
+}
+
+/// A QR the shop shows to anyone who spends enough. Any number of customers can use it, again and again.
+model PurchaseQr {
+  id          String        @id @default(cuid())
+  merchantId  String
+  name        String?
+  /// The purchase the shop asks for before showing this QR. The app cannot check it
+  amountPaise Int
+  points      Int
+  /// Replaced when the shop asks for a new QR, which stops every copy of the old one
+  nonce       String        @unique
+  active      Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  merchant    Merchant      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  entries     PointsEntry[]
+
+  @@index([merchantId, amountPaise])
 }
 
 model Campaign {

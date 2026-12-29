@@ -3,7 +3,7 @@ import Link from "next/link";
 import { CustomerShell } from "@/components/customer-shell";
 import { verifyQr } from "@/lib/crypto";
 import { db } from "@/lib/db";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fmtRupees } from "@/lib/format";
 import { recordScan } from "@/lib/fraud";
 import { getT } from "@/lib/lang";
 import { stickerPoints } from "@/lib/points";
@@ -30,6 +30,16 @@ export default async function ScanPage({ params }: { params: Promise<{ token: st
 
   const nonce = verifyQr(token);
   const qr = nonce && (await db.qrCode.findUnique({ where: { nonce }, include: { merchant: true, product: { include: { category: true } } } }));
+  const purchase = nonce && !qr && (await db.purchaseQr.findUnique({ where: { nonce }, include: { merchant: true } }));
+  if (purchase && purchase.active) {
+    if (purchase.merchant.status === "BLOCKED") return <Message title={t("unavailable_title")}><p>{t("unavailable_body")}</p></Message>;
+    const over = t("buy_over", { rs: fmtRupees(purchase.amountPaise) });
+    return (
+      <CustomerShell>
+        <Claim token={token} shop={purchase.merchant.name} from={purchase.merchant.name} product={purchase.name ?? over} note={purchase.name ? over : ""} phone={(await getCustomer())?.phone} points={purchase.points} />
+      </CustomerShell>
+    );
+  }
   if (!qr || qr.status === "VOID") return <Message title={t("invalid_title")}><p>{t("invalid_body")}</p></Message>;
 
   const customer = await getCustomer();
@@ -56,8 +66,8 @@ export default async function ScanPage({ params }: { params: Promise<{ token: st
   return (
     <CustomerShell>
       <Claim
-        token={token} shop={qr.merchant.name} product={qr.product.name} phone={customer?.phone}
-        points={total} bonus={bonuses.map((b) => b.label).join(", ")}
+        token={token} shop={qr.merchant.name} from={t("scan_genuine", { shop: qr.merchant.name })} product={qr.product.name} phone={customer?.phone}
+        points={total} note={bonuses.length ? t("scan_includes", { name: bonuses.map((b) => b.label).join(", ") }) : ""}
       />
     </CustomerShell>
   );

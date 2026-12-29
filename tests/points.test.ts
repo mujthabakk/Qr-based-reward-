@@ -8,7 +8,7 @@ import { recordScan } from "@/lib/fraud";
 import { awardBirthdays, campaignBonuses, claimQr, completeRedemption, createRedemption, expireWallet, requestUpi, settleUpi } from "@/lib/points";
 import { kycInput } from "@/lib/kyc-input";
 import { createOrder, markPaid } from "@/lib/razorpay";
-import { overview, series } from "@/lib/reports";
+import { exportRows, overview, purchaseOverview, series } from "@/lib/reports";
 import { addDays } from "@/lib/time";
 import { UPI_ID, upiLink } from "@/lib/upi";
 import { customer, device, ledgerAgrees, outcomes, shop, walletOf } from "./helpers";
@@ -171,6 +171,59 @@ describe("redeeming", () => {
     await db.pointsEntry.updateMany({ where: { wallet: { customerId: f.c.id } }, data: { expiresAt: new Date(Date.now() - 1) } });
     await expect(completeRedemption(f.m, f.staff.id, r.code)).rejects.toMatchObject({ code: "not_enough_points" });
     expect((await db.redemption.findUniqueOrThrow({ where: { id: r.id } })).status).toBe("PENDING");
+  });
+});
+
+describe("purchase QR", () => {
+  const setup = async (over = {}) => {
+    const s = await shop({ kind: "SERVICE", conversionPoints: 1, conversionPaise: 100, minRedeemPoints: 100 });
+    const nonce = newNonce();
+    const q = await db.purchaseQr.create({ data: { merchantId: s.merchant.id, amountPaise: 1_000_000, points: 700, nonce, ...over } });
+    return { ...s, m: s.merchant.id, q, token: signQr(nonce) };
+  };
+  const later = (id: string) => db.pointsEntry.updateMany({ where: { purchaseQrId: id }, data: { createdAt: new Date(Date.now() - 61_000) } });
+
+  it("pays every customer, and the same customer again on a later purchase", async () => {
+    const f = await setup(); const [a, b] = [await customer(), await customer()];
+    expect(await claimQr(f.token, a.id, device())).toMatchObject({ total: 700, balance: 700, valuePaise: 70_000 });
+    expect((await claimQr(f.token, b.id, device())).balance).toBe(700);
+    await later(f.q.id);
+    expect((await claimQr(f.token, a.id, device())).balance).toBe(1400);
+    expect(await ledgerAgrees(a.id, f.m)).toBe(true);
+    expect(await purchaseOverview(f.m)).toMatchObject({ customers: 2, scans: 3, issued: 2100, redeemed: 0 });
+    expect((await exportRows(f.m, "purchases")).rows).toHaveLength(3);
+  });
+
+  it("pays a double tap only once", async () => {
+    const f = await setup(); const c = await customer();
+    const out = await outcomes(Array.from({ length: 6 }, () => claimQr(f.token, c.id, device())));
+    expect(out.ok).toBe(1);
+    expect(new Set(out.codes)).toEqual(new Set(["just_collected"]));
+    expect((await walletOf(c.id, f.m)).balance).toBe(700);
+  });
+
+  it("refuses paused, replaced and deleted codes, and blocked shops", async () => {
+    const c = await customer(); const claim = (t: string) => claimQr(t, c.id, device());
+    const paused = await setup({ active: false });
+    await expect(claim(paused.token)).rejects.toMatchObject({ code: "qr_invalid" });
+    const f = await setup();
+    await claim(f.token);
+    const nonce = newNonce();
+    await db.purchaseQr.update({ where: { id: f.q.id }, data: { nonce } });
+    await expect(claim(f.token)).rejects.toMatchObject({ code: "qr_invalid" });
+    await later(f.q.id);
+    expect((await claim(signQr(nonce))).balance).toBe(1400);
+    await db.merchant.update({ where: { id: f.m }, data: { status: "BLOCKED" } });
+    await expect(claim(signQr(nonce))).rejects.toMatchObject({ code: "shop_unavailable" });
+    await db.purchaseQr.delete({ where: { id: f.q.id } });
+    expect((await walletOf(c.id, f.m)).balance).toBe(1400);
+  });
+
+  it("lets the points be redeemed as usual", async () => {
+    const f = await setup(); const c = await customer();
+    await claimQr(f.token, c.id, device());
+    const r = await createRedemption(c.id, f.m, 700, "DISCOUNT");
+    expect((await completeRedemption(f.m, f.staff.id, r.code))).toMatchObject({ valuePaise: 70_000, balance: 0 });
   });
 });
 

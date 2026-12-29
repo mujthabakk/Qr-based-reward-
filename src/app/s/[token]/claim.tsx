@@ -7,9 +7,9 @@ import { api, ApiError } from "@/lib/client";
 import { fmtNum, fmtRupees, maskPhone } from "@/lib/format";
 
 type Result = { merchantId: string; total: number; balance: number; valuePaise: number };
-type Props = { token: string; shop: string; product: string; points: number; bonus: string; phone?: string };
+type Props = { token: string; shop: string; /** The line above the title */ from: string; product: string; points: number; /** The small line under the points */ note: string; phone?: string };
 
-export function Claim({ token, shop, product, points, bonus, phone }: Props) {
+export function Claim({ token, shop, from, product, points, note, phone }: Props) {
   const { t, tErr } = useT();
   const router = useRouter();
   const [result, setResult] = useState<Result>();
@@ -46,11 +46,11 @@ export function Claim({ token, shop, product, points, bonus, phone }: Props) {
   return (
     <div className="card overflow-hidden">
       <div className="bg-navy-2 p-6 text-white">
-        <p className="text-sm text-[#c3d4f5]">{t("scan_genuine", { shop })}</p>
+        <p className="text-sm text-[#c3d4f5]">{from}</p>
         <h1 className="mt-1 text-2xl">{product}</h1>
         <p className="mt-6 text-6xl font-extrabold leading-none">{fmtNum(points)}</p>
         <p className="mt-2 text-lg">{t("scan_worth", { n: fmtNum(points) })}</p>
-        {bonus && <p className="mt-1 text-sm text-[#c3d4f5]">{t("scan_includes", { name: bonus })}</p>}
+        {note && <p className="mt-1 text-sm text-[#c3d4f5]">{note}</p>}
       </div>
       <div className="grid gap-4 p-6">
         <p role="alert" className="text-bad empty:hidden">{error}</p>

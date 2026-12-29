@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ServiceOverview } from "./service-overview";
 import { TrendChart } from "@/components/trend-chart";
 import { Empty, Field, PageHead, Section, Table } from "@/components/ui";
 import { fmtNum, maskPhone } from "@/lib/format";
@@ -8,9 +9,10 @@ import { pageOwner } from "@/lib/session";
 const PERIODS: Record<Period, string> = { day: "Daily", week: "Weekly", month: "Monthly" };
 
 export default async function Overview({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
-  const { merchantId } = await pageOwner();
+  const { merchantId, merchant } = await pageOwner();
   const asked = (await searchParams).period;
   const period: Period = asked === "week" || asked === "month" ? asked : "day";
+  if (merchant.kind === "SERVICE") return <ServiceOverview merchantId={merchantId} period={period} />;
   const [o, rows] = await Promise.all([overview(merchantId), series(merchantId, period)]);
 
   if (!o.generated) {
