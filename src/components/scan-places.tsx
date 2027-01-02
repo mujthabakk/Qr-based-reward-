@@ -6,6 +6,10 @@ import type { scanPlaces } from "@/lib/reports";
 const SHOWN = 10;
 const NUM = "text-right tabular-nums";
 
+export function PlaceSelect({ places, value, label }: { places: string[]; value?: string; label?: string }) {
+  return <select name="place" defaultValue={value} aria-label={label} className="input"><option value="">All places</option>{[...places].sort().map((p) => <option key={p}>{p}</option>)}</select>;
+}
+
 /** Where customers were when they collected, busiest place first. */
 export function ScanPlaces({ data: { places, unknown } }: { data: Awaited<ReturnType<typeof scanPlaces>> }) {
   return (

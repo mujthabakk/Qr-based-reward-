@@ -85,18 +85,35 @@ export async function scanPlaces(merchantId: string) {
   return { places: rows.flatMap((r) => (r.place ? [{ ...r, place: r.place }] : [])), unknown: rows.find((r) => !r.place)?.scans ?? 0 };
 }
 
+/** Customers who have collected in this town at least once. */
+export const collectedIn = (place: string) => ({ entries: { some: { place } } });
+
+/** Every town each customer has collected in, latest first. */
+export async function customerPlaces(merchantId: string, walletIds?: string[]) {
+  const rows = await db.pointsEntry.groupBy({
+    by: ["walletId", "place"], where: { wallet: { merchantId }, place: { not: null }, ...(walletIds && { walletId: { in: walletIds } }) },
+    _max: { createdAt: true }, orderBy: { _max: { createdAt: "desc" } },
+  });
+  const places = new Map<string, string[]>();
+  for (const r of rows) places.set(r.walletId, [...(places.get(r.walletId) ?? []), r.place!]);
+  return places;
+}
+
 export const EXPORTS = ["scans", "customers", "redemptions", "qr", "purchases"] as const;
 export type ExportKind = (typeof EXPORTS)[number];
 type Cell = string | number | Date | null;
 
-export async function exportRows(merchantId: string, kind: ExportKind, from?: string, to?: string): Promise<{ header: string[]; rows: Cell[][] }> {
+export async function exportRows(merchantId: string, kind: ExportKind, from?: string, to?: string, place?: string): Promise<{ header: string[]; rows: Cell[][] }> {
   const range = from || to ? { ...(from && { gte: istStart(from) }), ...(to && { lt: addDays(istStart(to), 1) }) } : undefined;
   if (kind === "customers") {
-    const rows = await db.wallet.findMany({ where: { merchantId, createdAt: range }, include: { customer: true }, orderBy: { createdAt: "desc" } });
-    return { header: ["Phone", "Name", "Points balance", "Joined"], rows: rows.map((w) => [w.customer.phone, w.customer.name, w.balance, w.createdAt]) };
+    const [rows, places] = await Promise.all([
+      db.wallet.findMany({ where: { merchantId, createdAt: range, ...(place && collectedIn(place)) }, include: { customer: true }, orderBy: { createdAt: "desc" } }),
+      customerPlaces(merchantId),
+    ]);
+    return { header: ["Phone", "Name", "Points balance", "Joined", "Places"], rows: rows.map((w) => [w.customer.phone, w.customer.name, w.balance, w.createdAt, places.get(w.id)?.join("; ") ?? null]) };
   }
   if (kind === "purchases") {
-    const rows = await db.pointsEntry.findMany({ where: { purchaseQr: { merchantId }, createdAt: range }, include: { purchaseQr: true, wallet: { include: { customer: true } } }, orderBy: { createdAt: "desc" } });
+    const rows = await db.pointsEntry.findMany({ where: { purchaseQr: { merchantId }, createdAt: range, ...(place && { place }) }, include: { purchaseQr: true, wallet: { include: { customer: true } } }, orderBy: { createdAt: "desc" } });
     return {
       header: ["Date", "Phone", "Name", "Purchase from (Rs)", "QR name", "Points", "Place"],
       rows: rows.map((e) => [e.createdAt, e.wallet.customer.phone, e.wallet.customer.name, e.purchaseQr!.amountPaise / 100, e.purchaseQr!.name, e.points, e.place]),
@@ -104,7 +121,7 @@ export async function exportRows(merchantId: string, kind: ExportKind, from?: st
   }
   if (kind === "redemptions") {
     const rows = await db.redemption.findMany({
-      where: { merchantId, status: "COMPLETED", completedAt: range }, include: { wallet: { include: { customer: true } }, staff: true }, orderBy: { completedAt: "desc" },
+      where: { merchantId, status: "COMPLETED", completedAt: range, ...(place && { wallet: collectedIn(place) }) }, include: { wallet: { include: { customer: true } }, staff: true }, orderBy: { completedAt: "desc" },
     });
     return {
       header: ["Date", "Phone", "Name", "Type", "Points", "Value (Rs)", "Staff", "UPI ID", "UPI reference"],
@@ -118,7 +135,7 @@ export async function exportRows(merchantId: string, kind: ExportKind, from?: st
   const places = new Map((await db.pointsEntry.findMany({ where: { wallet: { merchantId }, type: "EARN", place: { not: null } }, select: { dedupeKey: true, place: true } })).map((e) => [e.dedupeKey, e.place]));
   return {
     header: ["Batch date", "Product", "Sticker no.", "Status", "Scanned at", "Phone", "Name", "Points", "Place", "Device"],
-    rows: rows.map((q) => [q.batch.createdAt, q.product.name, q.serial, q.status, q.usedAt, q.customer?.phone ?? null, q.customer?.name ?? null, q.points, places.get(`qr:${q.id}`) ?? null, q.userAgent]),
+    rows: rows.filter((q) => !place || places.get(`qr:${q.id}`) === place).map((q) => [q.batch.createdAt, q.product.name, q.serial, q.status, q.usedAt, q.customer?.phone ?? null, q.customer?.name ?? null, q.points, places.get(`qr:${q.id}`) ?? null, q.userAgent]),
   };
 }
 

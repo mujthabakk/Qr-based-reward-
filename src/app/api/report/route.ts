@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { download, route } from "@/lib/api";
+import { download, placeSlug, route } from "@/lib/api";
 import { moneyReport, reportFilter, reportRange } from "@/lib/money-report";
 import { reportCsv, reportPdf, reportXlsx } from "@/lib/report-files";
 import { apiOwner } from "@/lib/session";
@@ -19,5 +19,5 @@ export const GET = route(async (req) => {
   const { from, to } = reportRange(filter);
   const dates = from || to ? [from ?? "start", to ?? "today"].join("-to-") : "all-time";
   const { make, type } = FILES[format];
-  return download(await make(report, merchant.kind === "SERVICE"), `scan-it-report-${dates}.${format}`, type);
+  return download(await make(report, merchant.kind === "SERVICE"), `scan-it-report${placeSlug(report.place)}-${dates}.${format}`, type);
 });

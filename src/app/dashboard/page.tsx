@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ServiceOverview } from "./service-overview";
-import { ScanPlaces } from "@/components/scan-places";
+import { PlaceSelect, ScanPlaces } from "@/components/scan-places";
 import { TrendChart } from "@/components/trend-chart";
 import { Empty, Field, PageHead, Section, Table } from "@/components/ui";
 import { fmtNum, maskPhone } from "@/lib/format";
@@ -71,9 +71,10 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         </Section>
       </div>
       <ScanPlaces data={places} />
-      <Section title="Export" note="Leave the dates empty to export everything.">
-        <form action="/api/export" className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Section title="Export" note="Leave the dates empty to export everything. With a place chosen, customers and redemptions are those of people who have collected there.">
+        <form action="/api/export" className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <Field label="What"><select name="kind" className="input"><option value="scans">Scans</option><option value="customers">Customers</option><option value="redemptions">Redemptions</option><option value="qr">All QR codes</option></select></Field>
+          <Field label="Place"><PlaceSelect places={places.places.map((p) => p.place)} /></Field>
           <Field label="From"><input type="date" name="from" className="input" /></Field>
           <Field label="To"><input type="date" name="to" className="input" /></Field>
           <div className="flex gap-2"><button name="format" value="xlsx" className="btn btn-primary">Excel</button><button name="format" value="csv" className="btn btn-plain">CSV</button></div>

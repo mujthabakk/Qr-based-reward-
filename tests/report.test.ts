@@ -4,7 +4,7 @@ import { bucketOf, moneyReport, reportFilter, reportRange, splitPaise } from "@/
 import { nearestPlace } from "@/lib/places";
 import { claimQr, completeRedemption, createRedemption, requestUpi, savePlace, settleUpi } from "@/lib/points";
 import { reportCsv, reportPdf, reportXlsx } from "@/lib/report-files";
-import { scanPlaces } from "@/lib/reports";
+import { customerPlaces, exportRows, scanPlaces } from "@/lib/reports";
 import { newNonce, signQr } from "@/lib/crypto";
 import { customer, device, shop } from "./helpers";
 
@@ -115,6 +115,10 @@ describe("places", () => {
     expect(r.byPlace.map((p) => [p.label, p.coupons, p.paise])).toEqual([["Tirur, Malappuram", 2, 7000], ["Kozhikode", 1, 5000], ["Location not shared", 1, 0]]);
     expect((await moneyReport(s.merchant, all({ place: "Tirur, Malappuram" }))).total).toEqual({ coupons: 2, given: 1000, redeemed: 700, paise: 7000 });
     expect((await moneyReport(s.merchant, all({ place: "-" }))).total).toEqual({ coupons: 1, given: 500, redeemed: 0, paise: 0 });
+    expect([...(await customerPlaces(s.merchant.id)).values()]).toEqual([["Tirur, Malappuram", "Kozhikode"]]);
+    const rows = async (kind: "scans" | "customers" | "redemptions", place?: string) => (await exportRows(s.merchant.id, kind, undefined, undefined, place)).rows.length;
+    expect([await rows("scans"), await rows("scans", "Tirur, Malappuram"), await rows("scans", "Nowhere")]).toEqual([4, 2, 0]);
+    expect([await rows("customers", "Kozhikode"), await rows("customers", "Nowhere"), await rows("redemptions", "Kozhikode"), await rows("redemptions", "Nowhere")]).toEqual([1, 0, 1, 0]);
     await expect(moneyReport(s.merchant, all({ place: "Nowhere" }))).rejects.toMatchObject({ status: 404 });
     expect(reportCsv(r, false)).toContain('"Tirur, Malappuram",2,1000,700,70\r\n');
   });

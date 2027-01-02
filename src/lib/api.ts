@@ -56,6 +56,9 @@ export function download(data: string | Uint8Array, filename: string, type: stri
   });
 }
 
+/** For file names: "Tirur, Malappuram" becomes "-tirur-malappuram". */
+export const placeSlug = (place?: string | null) => (place ? `-${place.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : "");
+
 // Field helpers for values that arrive from HTML forms as strings.
 export const text = (max = 120, label = "This field") =>
   z.string().trim().min(1, `${label} is required`).max(max, `${label} is too long`);
