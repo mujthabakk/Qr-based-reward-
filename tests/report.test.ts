@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { bucketOf, moneyReport, reportFilter, reportRange, splitPaise } from "@/lib/money-report";
-import { claimQr, completeRedemption, createRedemption, requestUpi, settleUpi } from "@/lib/points";
+import { nearestPlace } from "@/lib/places";
+import { claimQr, completeRedemption, createRedemption, requestUpi, savePlace, settleUpi } from "@/lib/points";
 import { reportCsv, reportPdf, reportXlsx } from "@/lib/report-files";
+import { scanPlaces } from "@/lib/reports";
 import { newNonce, signQr } from "@/lib/crypto";
 import { customer, device, shop } from "./helpers";
 
@@ -82,5 +84,38 @@ describe("financial report", () => {
       expect(Buffer.from(await reportXlsx(x, false)).subarray(0, 2).toString()).toBe("PK");
       expect((await reportPdf(x, true)).subarray(0, 5).toString()).toBe("%PDF-");
     }
+  });
+});
+
+describe("places", () => {
+  it.each([
+    [11.146, 75.964, "Kondotty, Malappuram"], [11.2588, 75.7804, "Kozhikode"], [10.015, 76.34, "Kakkanad, Ernakulam"], [25.2, 55.27, "Outside India"],
+  ])("%s, %s is %s", (lat, lng, want) => expect(nearestPlace(lat, lng)).toBe(want));
+
+  it("keeps a place only for the customer's own claim, once", async () => {
+    const s = await shop();
+    const [a, b] = [await customer(), await customer()];
+    const { claim } = await claimQr((await s.sticker()).token, a.id, device());
+    await savePlace(b.id, claim, "Kochi, Ernakulam");
+    expect(await scanPlaces(s.merchant.id)).toEqual({ places: [], unknown: 1 });
+    await savePlace(a.id, claim, "Tirur, Malappuram");
+    await savePlace(a.id, claim, "Kochi, Ernakulam");
+    expect(await scanPlaces(s.merchant.id)).toEqual({ places: [{ place: "Tirur, Malappuram", scans: 1, customers: 1, points: 500 }], unknown: 0 });
+  });
+
+  it("counts scans and money by place, and can narrow to one", async () => {
+    const s = await shop();
+    const c = await customer();
+    for (const place of ["Kozhikode", "Tirur, Malappuram", "Tirur, Malappuram", null]) {
+      const { claim } = await claimQr((await s.sticker()).token, c.id, device());
+      if (place) await savePlace(c.id, claim, place);
+    }
+    await completeRedemption(s.merchant.id, s.staff.id, (await createRedemption(c.id, s.merchant.id, 1200, "DISCOUNT")).code);
+    const r = await moneyReport(s.merchant, all());
+    expect(r.byPlace.map((p) => [p.label, p.coupons, p.paise])).toEqual([["Tirur, Malappuram", 2, 7000], ["Kozhikode", 1, 5000], ["Location not shared", 1, 0]]);
+    expect((await moneyReport(s.merchant, all({ place: "Tirur, Malappuram" }))).total).toEqual({ coupons: 2, given: 1000, redeemed: 700, paise: 7000 });
+    expect((await moneyReport(s.merchant, all({ place: "-" }))).total).toEqual({ coupons: 1, given: 500, redeemed: 0, paise: 0 });
+    await expect(moneyReport(s.merchant, all({ place: "Nowhere" }))).rejects.toMatchObject({ status: 404 });
+    expect(reportCsv(r, false)).toContain('"Tirur, Malappuram",2,1000,700,70\r\n');
   });
 });

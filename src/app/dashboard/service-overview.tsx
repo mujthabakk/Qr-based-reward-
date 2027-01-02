@@ -1,14 +1,15 @@
 import Link from "next/link";
+import { ScanPlaces } from "@/components/scan-places";
 import { TrendChart } from "@/components/trend-chart";
 import { Empty, Field, PageHead, Section, Table } from "@/components/ui";
 import { fmtNum, maskPhone } from "@/lib/format";
-import { purchaseOverview, series, type Period } from "@/lib/reports";
+import { purchaseOverview, scanPlaces, series, type Period } from "@/lib/reports";
 
 const PERIODS: Record<Period, string> = { day: "Daily", week: "Weekly", month: "Monthly" };
 
 /** The Overview page for salons, supermarkets and other shops that reward the amount spent. */
 export async function ServiceOverview({ merchantId, period }: { merchantId: string; period: Period }) {
-  const [o, rows] = await Promise.all([purchaseOverview(merchantId), series(merchantId, period)]);
+  const [o, rows, places] = await Promise.all([purchaseOverview(merchantId), series(merchantId, period), scanPlaces(merchantId)]);
   if (!o.qrs) {
     return (
       <>
@@ -42,6 +43,7 @@ export async function ServiceOverview({ merchantId, period }: { merchantId: stri
           </Table>
         ) : <Empty>No scans yet.</Empty>}
       </Section>
+      <ScanPlaces data={places} />
       <Section title="Export" note="Leave the dates empty to export everything.">
         <form action="/api/export" className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="What"><select name="kind" className="input"><option value="purchases">Purchase QR scans</option><option value="customers">Customers</option><option value="redemptions">Redemptions</option></select></Field>

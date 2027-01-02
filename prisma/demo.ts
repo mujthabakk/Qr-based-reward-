@@ -6,6 +6,7 @@ import { db } from "./client";
 import { seedPlans } from "./plans";
 
 const DAY = 86_400_000;
+const PLACES = ["Kozhikode", "Kozhikode", "Kozhikode", "Kondotty, Malappuram", "Kondotty, Malappuram", "Tirur, Malappuram", "Kakkanad, Ernakulam", null];
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 
 async function main() {
@@ -51,7 +52,7 @@ async function main() {
       const points = p.points ?? cat.points;
       w.earned += points;
       codes.push({ ...base, status: "USED", usedAt: at, customerId: w.customerId, points, deviceId: `demo-${w.id}`, userAgent: "Demo phone" });
-      entries.push({ walletId: w.id, type: "EARN", points, remaining: points, label: p.name, dedupeKey: `qr:${base.id}`, createdAt: at, expiresAt: new Date(at.getTime() + 365 * DAY) });
+      entries.push({ walletId: w.id, type: "EARN", points, remaining: points, label: p.name, dedupeKey: `qr:${base.id}`, place: pick(PLACES), createdAt: at, expiresAt: new Date(at.getTime() + 365 * DAY) });
     }
   }
   await db.qrCode.createMany({ data: codes });

@@ -6,8 +6,19 @@ import { useT } from "@/components/lang";
 import { api, ApiError } from "@/lib/client";
 import { fmtNum, fmtRupees, maskPhone } from "@/lib/format";
 
-type Result = { merchantId: string; total: number; balance: number; valuePaise: number };
+type Result = { claim: string; merchantId: string; total: number; balance: number; valuePaise: number };
 type Props = { token: string; shop: string; /** The line above the title */ from: string; product: string; points: number; /** The small line under the points */ note: string; phone?: string };
+
+/** Asks the phone where it is, after the points are safe. Refusing changes nothing for the customer. */
+function sharePlace(claim: string) {
+  navigator.geolocation?.getCurrentPosition(
+    ({ coords }) => {
+      // A very rough position would name the wrong town.
+      if (coords.accuracy <= 20_000) api("/api/scan/location", { claim, lat: coords.latitude, lng: coords.longitude }).catch(() => {});
+    },
+    () => {}, { timeout: 20_000, maximumAge: 300_000 },
+  );
+}
 
 export function Claim({ token, shop, from, product, points, note, phone }: Props) {
   const { t, tErr } = useT();
@@ -21,7 +32,9 @@ export function Claim({ token, shop, from, product, points, note, phone }: Props
     setBusy(true);
     setError("");
     try {
-      setResult(await api<Result>("/api/scan/claim", { token }));
+      const r = await api<Result>("/api/scan/claim", { token });
+      setResult(r);
+      sharePlace(r.claim);
     } catch (e) {
       if (e instanceof ApiError && e.code === "unauthorized") setLoggedIn(false);
       setError(tErr(e));
@@ -58,11 +71,13 @@ export function Claim({ token, shop, from, product, points, note, phone }: Props
           <>
             {phone && <p className="text-muted">{t("claim_as", { phone: maskPhone(phone) })}</p>}
             <button className="btn btn-primary text-lg" disabled={busy} onClick={claim}>{t("claim", { n: fmtNum(points) })}</button>
+            <p className="text-sm text-muted">{t("place_note")}</p>
           </>
         ) : (
           <>
             <p className="font-semibold">{t("scan_enter_phone")}</p>
             <OtpLogin onDone={async () => { setLoggedIn(true); await claim(); }} />
+            <p className="text-sm text-muted">{t("place_note")}</p>
           </>
         )}
       </div>

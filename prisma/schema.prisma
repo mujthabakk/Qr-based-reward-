@@ -349,6 +349,8 @@ model PointsEntry {
   redemptionId String?
   /// Set when the points came from a purchase QR
   purchaseQrId String?
+  /// Town and district the customer was in when collecting. null: not shared
+  place        String?
   /// Stops the same credit being applied twice
   dedupeKey    String?     @unique
   createdAt    DateTime    @default(now())

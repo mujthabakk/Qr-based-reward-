@@ -192,3 +192,7 @@ src/app/wallet/  customer portal
 src/app/dashboard/  merchant and staff
 src/app/admin/   super admin
 ```
+
+## Scan locations
+
+After a customer collects points, the page asks the phone for its location. If they allow it, the server finds the nearest town in `src/data/india-towns.json` and stores only that name (`PointsEntry.place`). The exact position is not stored or sent to anyone else. The town list comes from [GeoNames](https://www.geonames.org) (`cities500`), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

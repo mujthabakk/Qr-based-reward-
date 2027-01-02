@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { ServiceOverview } from "./service-overview";
+import { ScanPlaces } from "@/components/scan-places";
 import { TrendChart } from "@/components/trend-chart";
 import { Empty, Field, PageHead, Section, Table } from "@/components/ui";
 import { fmtNum, maskPhone } from "@/lib/format";
-import { overview, series, type Period } from "@/lib/reports";
+import { overview, scanPlaces, series, type Period } from "@/lib/reports";
 import { pageOwner } from "@/lib/session";
 
 const PERIODS: Record<Period, string> = { day: "Daily", week: "Weekly", month: "Monthly" };
@@ -13,7 +14,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const asked = (await searchParams).period;
   const period: Period = asked === "week" || asked === "month" ? asked : "day";
   if (merchant.kind === "SERVICE") return <ServiceOverview merchantId={merchantId} period={period} />;
-  const [o, rows] = await Promise.all([overview(merchantId), series(merchantId, period)]);
+  const [o, rows, places] = await Promise.all([overview(merchantId), series(merchantId, period), scanPlaces(merchantId)]);
 
   if (!o.generated) {
     return (
@@ -69,6 +70,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           ) : <Empty>No customers yet.</Empty>}
         </Section>
       </div>
+      <ScanPlaces data={places} />
       <Section title="Export" note="Leave the dates empty to export everything.">
         <form action="/api/export" className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="What"><select name="kind" className="input"><option value="scans">Scans</option><option value="customers">Customers</option><option value="redemptions">Redemptions</option><option value="qr">All QR codes</option></select></Field>

@@ -11,12 +11,17 @@ export const PERIODS = { today: "Today", week: "This week", month: "This month",
 export const GROUPS = { day: "Day", week: "Week", month: "Month" } as const;
 export type Group = keyof typeof GROUPS;
 
+export const NO_PLACE = "-";
+export const NO_PLACE_LABEL = "Location not shared";
+
 const day = z.string().refine((s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(istStart(s).getTime()) && istDate(istStart(s)) === s).optional().catch(undefined);
 const Filter = z.object({
   period: z.enum(Object.keys(PERIODS) as [keyof typeof PERIODS]).catch("month"),
   group: z.enum(Object.keys(GROUPS) as [Group]).catch("day"),
   /** A product or a purchase QR. Empty: everything */
   item: z.string().max(60).catch(""),
+  /** Where the points were collected. Empty: everywhere. NO_PLACE: location not shared */
+  place: z.string().max(120).catch(""),
   from: day,
   to: day,
 });
@@ -63,6 +68,13 @@ type Entry = { walletId: string; type: PointsType; points: number; expiresAt: Da
 
 /** Points that came from no product or QR: birthday bonuses, and purchase QR codes since deleted. */
 const OTHER = "";
+
+/** Points are traced by item and place together, so that money can be counted under either. */
+const source = (item: string, place: string | null | undefined) => `${item}\n${place ?? ""}`;
+function sourceOf(key: string) {
+  const [item, place = ""] = key.split("\n");
+  return { item, place };
+}
 
 /**
  * Which items' points paid for each redemption. The wallet does not store this, so the ledger is replayed
@@ -122,9 +134,16 @@ export async function reportItems(merchantId: string) {
   return [...products.map((p) => ({ id: p.id, name: p.archivedAt ? `${p.name} (removed)` : p.name })), ...qrs.map((q) => ({ id: q.id, name: purchaseLabel(q) }))];
 }
 
+/** Towns that the report can be narrowed to. */
+export async function reportPlaces(merchantId: string) {
+  const rows = await db.pointsEntry.findMany({ where: { wallet: { merchantId }, place: { not: null } }, select: { place: true }, distinct: ["place"], orderBy: { place: "asc" } });
+  return rows.map((r) => r.place!);
+}
+
 export async function moneyReport(m: Pick<Merchant, "id" | "name" | "conversionPoints" | "conversionPaise">, f: ReportFilter) {
   const items = await reportItems(m.id);
   if (f.item && !items.some((i) => i.id === f.item)) throw new AppError("not_found", "This product is not in your shop.", 404);
+  if (f.place && f.place !== NO_PLACE && !(await reportPlaces(m.id)).includes(f.place)) throw new AppError("not_found", "No scans from this place.", 404);
 
   const range = reportRange(f);
   const start = range.from ? istStart(range.from) : undefined;
@@ -137,7 +156,7 @@ export async function moneyReport(m: Pick<Merchant, "id" | "name" | "conversionP
     // From the first entry even for a short period: earlier spending decides which points are left.
     db.pointsEntry.findMany({
       where: { wallet: { merchantId: m.id }, ...(end && { createdAt: { lt: end } }) },
-      select: { walletId: true, type: true, points: true, expiresAt: true, redemptionId: true, purchaseQrId: true, dedupeKey: true, createdAt: true },
+      select: { walletId: true, type: true, points: true, expiresAt: true, redemptionId: true, purchaseQrId: true, dedupeKey: true, place: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     }),
     db.redemption.findMany({
@@ -147,24 +166,36 @@ export async function moneyReport(m: Pick<Merchant, "id" | "name" | "conversionP
   ]);
 
   const productOf = new Map(codes.map((c) => [c.id, c.productId]));
+  const placeOf = new Map<string, string | null>();
   const entries = ledger.map((e) => {
     const key = e.dedupeKey?.split(":") ?? [];
-    return { ...e, item: e.purchaseQrId ?? (key[0] === "qr" ? productOf.get(key[1]) : undefined) ?? OTHER };
+    if (key[0] === "qr") placeOf.set(key[1], e.place);
+    return { ...e, item: source(e.purchaseQrId ?? (key[0] === "qr" ? productOf.get(key[1]) : undefined) ?? OTHER, e.place) };
   });
   const spent = traceSpending(entries);
 
   const total = blank();
   const byBucket = new Map<string, Totals>();
   const byItem = new Map<string, Totals>();
-  const wanted = (item: string) => !f.item || f.item === item;
-  const add = (at: Date, item: string, n: Partial<Totals>) => {
+  const byPlace = new Map<string, Totals>();
+  const wantedPlace = f.place === NO_PLACE ? "" : f.place;
+  const wanted = (key: string) => {
+    const s = sourceOf(key);
+    return (!f.item || f.item === s.item) && (!f.place || wantedPlace === s.place);
+  };
+  const add = (at: Date, key: string, n: Partial<Totals>) => {
+    const { item, place } = sourceOf(key);
     const b = bucketOf(istDate(at), f.group);
     if (!byBucket.has(b)) byBucket.set(b, blank());
     if (!byItem.has(item)) byItem.set(item, blank());
-    for (const t of [total, byBucket.get(b)!, byItem.get(item)!]) for (const k of Object.keys(n) as (keyof Totals)[]) t[k] += n[k]!;
+    if (!byPlace.has(place)) byPlace.set(place, blank());
+    for (const t of [total, byBucket.get(b)!, byItem.get(item)!, byPlace.get(place)!]) for (const k of Object.keys(n) as (keyof Totals)[]) t[k] += n[k]!;
   };
 
-  for (const c of codes) if (wanted(c.productId) && inRange(c.usedAt!)) add(c.usedAt!, c.productId, { coupons: 1 });
+  for (const c of codes) {
+    const key = source(c.productId, placeOf.get(c.id));
+    if (wanted(key) && inRange(c.usedAt!)) add(c.usedAt!, key, { coupons: 1 });
+  }
   const customers = new Set<string>();
   for (const e of entries) {
     if ((e.type !== "EARN" && e.type !== "BONUS") || !wanted(e.item) || !inRange(e.createdAt)) continue;
@@ -190,10 +221,11 @@ export async function moneyReport(m: Pick<Merchant, "id" | "name" | "conversionP
 
   const names = new Map(items.map((i) => [i.id, i.name]));
   return {
-    shop: m.name, filter: f, period: rangeLabel(range), item: f.item ? names.get(f.item)! : null, madeAt: new Date(),
+    shop: m.name, filter: f, period: rangeLabel(range), item: f.item ? names.get(f.item)! : null, place: f.place === NO_PLACE ? NO_PLACE_LABEL : f.place || null, madeAt: new Date(),
     total, customers: customers.size, givenPaise: pointsToPaise(total.given, m), kinds, waiting, redemptions: rows,
     byPeriod: [...byBucket].sort(([a], [b]) => (a < b ? 1 : -1)).map(([start, t]) => ({ label: bucketLabel(start, f.group), ...t })),
     byItem: [...byItem].map(([id, t]) => ({ label: names.get(id) ?? "Bonus and other points", ...t })).sort((a, b) => b.paise - a.paise || b.coupons - a.coupons),
+    byPlace: [...byPlace].map(([place, t]) => ({ label: place || NO_PLACE_LABEL, ...t })).sort((a, b) => b.coupons - a.coupons || b.paise - a.paise),
   };
 }
 export type MoneyReport = Awaited<ReturnType<typeof moneyReport>>;

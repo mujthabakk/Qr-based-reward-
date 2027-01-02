@@ -100,7 +100,7 @@ export async function claimQr(token: string, customerId: string, device: Device)
   });
   if (!wallet) throw new AppError("qr_used", "This QR code has already been redeemed.", 409);
 
-  return { merchantId: qr.merchantId, merchantName: qr.merchant.name, base, bonuses, total, balance: wallet.balance, valuePaise: pointsToPaise(wallet.balance, qr.merchant) };
+  return { claim: `qr:${qr.id}`, merchantId: qr.merchantId, merchantName: qr.merchant.name, base, bonuses, total, balance: wallet.balance, valuePaise: pointsToPaise(wallet.balance, qr.merchant) };
 }
 
 /**
@@ -126,6 +126,7 @@ async function claimPurchase(nonce: string, customerId: string) {
   if (!q || !q.active) throw new AppError("qr_invalid", "This QR code is not valid.", 404);
   const m = q.merchant;
   if (m.status === "BLOCKED") throw new AppError("shop_unavailable", "This shop is not accepting scans right now.", 403);
+  const claim = `purchase:${randomUUID()}`;
   const wallet = await db.$transaction(async (tx) => {
     const key = { customerId, merchantId: m.id };
     await tx.wallet.createMany({ data: key, skipDuplicates: true });
@@ -134,9 +135,22 @@ async function claimPurchase(nonce: string, customerId: string) {
     if (await tx.pointsEntry.count({ where: { walletId: id, purchaseQrId: q.id, createdAt: { gt: new Date(Date.now() - PURCHASE_REPEAT_MS) } } })) {
       throw new AppError("just_collected", "You have just collected these points.", 409);
     }
-    return credit(tx, id, m.pointsExpiryDays, [{ type: "EARN", points: q.points, label: purchaseLabel(q), purchaseQrId: q.id, dedupeKey: `purchase:${randomUUID()}` }]);
+    return credit(tx, id, m.pointsExpiryDays, [{ type: "EARN", points: q.points, label: purchaseLabel(q), purchaseQrId: q.id, dedupeKey: claim }]);
   });
-  return { merchantId: m.id, merchantName: m.name, base: q.points, bonuses: [], total: q.points, balance: wallet.balance, valuePaise: pointsToPaise(wallet.balance, m) };
+  return { claim, merchantId: m.id, merchantName: m.name, base: q.points, bonuses: [], total: q.points, balance: wallet.balance, valuePaise: pointsToPaise(wallet.balance, m) };
+}
+
+const PLACE_WINDOW_MS = 15 * 60_000;
+
+/** Notes where a claim was made: only on the customer's own recent claim, and only once. */
+export async function savePlace(customerId: string, claim: string, place: string) {
+  await db.pointsEntry.updateMany({
+    where: {
+      wallet: { customerId }, place: null, createdAt: { gt: new Date(Date.now() - PLACE_WINDOW_MS) },
+      OR: [{ dedupeKey: claim }, { dedupeKey: { startsWith: `${claim}:` } }],
+    },
+    data: { place },
+  });
 }
 
 /** Locks the wallet, checks the points can be spent, and drops any counter code still open on it. */

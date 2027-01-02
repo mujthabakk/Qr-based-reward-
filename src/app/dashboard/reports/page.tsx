@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Empty, Field, Notice, PageHead, Section, Table } from "@/components/ui";
 import { AppError } from "@/lib/errors";
 import { fmtDateTime, fmtNum, fmtRupees } from "@/lib/format";
-import { GROUPS, moneyReport, PERIODS, reportFilter, reportItems, type Totals } from "@/lib/money-report";
+import { GROUPS, moneyReport, NO_PLACE, NO_PLACE_LABEL, PERIODS, reportFilter, reportItems, reportPlaces, type Totals } from "@/lib/money-report";
 import { KINDS } from "@/lib/report-files";
 import { pageOwner } from "@/lib/session";
 
@@ -31,8 +31,9 @@ const More = ({ n }: { n: number }) => n > SHOWN && <p className="mt-3 text-sm t
 export default async function Reports({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { merchantId, merchant } = await pageOwner();
   const f = reportFilter(await searchParams);
-  const [items, r] = await Promise.all([
+  const [items, places, r] = await Promise.all([
     reportItems(merchantId),
+    reportPlaces(merchantId),
     moneyReport(merchant, f).catch((e) => { if (e instanceof AppError) notFound(); throw e; }),
   ]);
   const service = merchant.kind === "SERVICE";
@@ -44,15 +45,16 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
     <>
       <PageHead title="Reports" />
       <Section title="Choose what to include" note="The downloads use the choices below.">
-        <form action="/dashboard/reports" className="group grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <form action="/dashboard/reports" className="group grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Period"><select name="period" defaultValue={f.period} className="input">{Object.entries(PERIODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
           <Field label={item}><select name="item" defaultValue={f.item} className="input"><option value="">All</option>{items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></Field>
+          <Field label="Place"><select name="place" defaultValue={f.place} className="input"><option value="">All</option>{places.map((p) => <option key={p}>{p}</option>)}<option value={NO_PLACE}>{NO_PLACE_LABEL}</option></select></Field>
           <Field label="Show totals by"><select name="group" defaultValue={f.group} className="input">{Object.entries(GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
-          <div className="hidden gap-4 group-has-[option[value=custom]:checked]:grid sm:col-span-2 sm:grid-cols-2 lg:col-span-3 lg:grid-cols-3">
+          <div className="hidden gap-4 group-has-[option[value=custom]:checked]:grid sm:col-span-2 sm:grid-cols-2 lg:col-span-4 lg:grid-cols-4">
             <Field label="From"><input type="date" name="from" defaultValue={f.from} className="input" /></Field>
             <Field label="To"><input type="date" name="to" defaultValue={f.to} className="input" /></Field>
           </div>
-          <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
+          <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
             <button className="btn btn-primary">Show report</button>
             <button formAction="/api/report" name="format" value="xlsx" className="btn btn-plain">Download Excel</button>
             <button formAction="/api/report" name="format" value="pdf" className="btn btn-plain">Download PDF</button>
@@ -60,7 +62,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
           </div>
         </form>
       </Section>
-      <h2 className="mb-3 text-lg">{r.period}{r.item && `, ${r.item}`}</h2>
+      <h2 className="mb-3 text-lg">{r.period}{r.item && `, ${r.item}`}{r.place && `, ${r.place}`}</h2>
       <dl className="card mb-6 grid grid-cols-2 gap-px overflow-hidden bg-line lg:grid-cols-4">
         {stats.map(([label, n]) => <div key={label} className="bg-white p-4"><dt className="text-sm text-muted">{label}</dt><dd className="mt-1 text-3xl font-bold leading-tight">{n}</dd></div>)}
       </dl>
@@ -69,7 +71,10 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
       <Section title={service ? "By purchase QR" : "By product"} note={`A customer's points are all in one wallet. The points that expire first are spent first, and that decides which ${service ? "QR" : "product"} the money is counted under.`}>
         <TotalsTable first={item} rows={r.byItem} total={r.total} />
       </Section>
-      <Section title="Redemptions" note={f.item ? `Only the part of each redemption that came from this ${service ? "QR" : "product"}.` : undefined}>
+      <Section title="By place" note="The nearest town to the customer when they collected, most scans first. Money is counted under the place where its points were collected.">
+        <TotalsTable first="Place" rows={r.byPlace} total={r.total} />
+      </Section>
+      <Section title="Redemptions" note={f.item || f.place ? "Only the part of each redemption that matches your choices above." : undefined}>
         {r.redemptions.length ? (
           <>
             <Table head={["Date", "Customer", "Paid as", { label: "Points", right: true }, { label: "Spent", right: true }]}>

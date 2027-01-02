@@ -34,6 +34,7 @@ function sheets(r: MoneyReport, service: boolean): Sheet[] {
     },
     { title: `By ${GROUPS[r.filter.group].toLowerCase()}`, columns: totals(GROUPS[r.filter.group]), rows: r.byPeriod.map((b) => row(b.label, b)), total: row("Total", r.total), empty: "Nothing in this period." },
     { title: `By ${item === "Product" ? "product" : item}`, columns: totals(item), rows: r.byItem.map((b) => row(b.label, b)), total: row("Total", r.total), empty: "Nothing in this period." },
+    { title: "By place", columns: totals("Place"), rows: r.byPlace.map((b) => row(b.label, b)), total: row("Total", r.total), empty: "Nothing in this period." },
     {
       title: "Redemptions",
       columns: [
@@ -47,7 +48,7 @@ function sheets(r: MoneyReport, service: boolean): Sheet[] {
 }
 
 const about = (r: MoneyReport, service: boolean) => [
-  ["Shop", r.shop], ["Period", r.period], [service ? "Purchase QR" : "Product", r.item ?? "All"], ["Made on", istStamp(r.madeAt)],
+  ["Shop", r.shop], ["Period", r.period], [service ? "Purchase QR" : "Product", r.item ?? "All"], ["Place", r.place ?? "All"], ["Made on", istStamp(r.madeAt)],
   ...(r.waiting.count ? [["Not included", `${r.waiting.count} UPI request${r.waiting.count === 1 ? "" : "s"} still to be paid, Rs ${fmtNum(r.waiting.paise / 100)}`]] : []),
 ];
 
